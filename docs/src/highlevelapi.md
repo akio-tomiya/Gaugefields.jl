@@ -101,6 +101,40 @@ The links retain `owner`. Keep the links alive while using `raw` or a pointer
 derived from it, including with `GC.@preserve B` around foreign calls. Never
 resize, reset or release the C++ field while a view or pointer is in use.
 
+### Native Bridge++ fields
+
+Use a shared library implementing the Bridge++ C field API. The selected
+library determines the backend. The CPU build uses standard storage.
+The OpenACC build packs the gauge with Bridge++ and transfers it to the GPU.
+The C wrapper supports three colors and uses MPI_COMM_WORLD. Configure
+MPI.jl and the wrapper with the same MPI implementation. In a distributed
+run load MPI.jl before creating the Julia configuration.
+
+```julia
+B = to_bridge(U)
+ctx = BridgeContext(ENV["BRIDGE_C_LIBRARY"], B)
+try
+    to_bridge_native(B, ctx) do native
+        restored = to_bridge(native)
+        @assert bridge_buffer(restored) == bridge_buffer(B)
+        copy_bridge!(native, B)          # overwrite the existing C++ field
+        copy_bridge!(restored, native)   # read into existing Julia storage
+    end
+finally
+    close(ctx)
+end
+```
+
+A context owns one initialization and shutdown cycle. Pass
+`initialize=false` to attach to an already initialized C wrapper and leave
+shutdown to the caller. Use one context for all gauges and spinors, with
+the same geometry on every call. The two-argument form
+`native = to_bridge_native(B, ctx)` keeps the field alive until
+`close(native)`. The do-block form closes it on exit. Use
+`bridge_handle(native)` to borrow the opaque C handle for native solver
+calls. The handle is valid only while the field is open. Close all fields
+and solvers before closing the context, in matching order on all ranks.
+
 ## Metadata
 
 These functions accept either one link or a complete configuration where

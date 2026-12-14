@@ -387,6 +387,7 @@ export Traceless_AntiHermitian
 
 include("./molecular_dynamics.jl")
 include("./API.jl")
+include("4D/bridge/native.jl")
 include("./output/nersc.jl")
 include("./output/milc.jl")
 include("./lcnn/LCNN.jl")
