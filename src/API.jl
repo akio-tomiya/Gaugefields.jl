@@ -31,6 +31,9 @@ default independently of the new API.
 """
 struct LegacyBackend <: AbstractGaugeBackend end
 
+"""Select rank-local, halo-free Bridge++ standard host storage in four dimensions."""
+struct BridgeBackend <: AbstractGaugeBackend end
+
 import .AbstractGaugefields_module:
     Gaugefields_2D_MPILattice,
     Gaugefields_3D_MPILattice,
@@ -160,15 +163,16 @@ is the existing `Vector` representation and therefore has length
 
 The new API defaults to [`LatticeMatricesBackend`](@ref), while the historical
 `Initialize_Gaugefields` default is unchanged. Use `backend=LegacyBackend()`
-to request the serial compatibility implementation explicitly.
+to request the serial compatibility implementation explicitly. Select
+`BridgeBackend()` for four-dimensional Bridge++ standard host storage.
 
 # Keywords
 
 - `colors=3`: number of colors.
-- `halo=1`: halo width.
+- `halo=1`: halo width. BridgeBackend defaults to and requires zero.
 - `start=:cold`: either `:cold` or `:hot`.
-- `seed=nothing`: reproducible global-site seed for a LatticeMatrices hot start.
-- `process_grid=nothing`: process grid for LatticeMatrices.
+- `seed=nothing`: reproducible global-site seed for a LatticeMatrices or BridgeBackend hot start.
+- `process_grid=nothing`: process grid for LatticeMatrices or BridgeBackend.
 - `comm=nothing`: serial without MPI.jl; after `using MPI`, selects
   `MPI.COMM_WORLD`. Pass `SerialCommunicator()` to force serial execution.
 - `boundary=:periodic`: boundary phases or `:periodic`.
@@ -180,7 +184,7 @@ function gauge_configuration(
     lattice::NTuple{Dim,T};
     backend::AbstractGaugeBackend=LatticeMatricesBackend(),
     colors::Integer=3,
-    halo::Integer=1,
+    halo::Integer=backend isa BridgeBackend ? 0 : 1,
     start::Symbol=:cold,
     seed=nothing,
     process_grid=nothing,
@@ -199,6 +203,16 @@ function gauge_configuration(
     halo_width >= 0 || throw(ArgumentError("halo must be nonnegative; got $halo_width"))
     boundary_phases = _resolve_boundary(boundary, Dim)
     condition = String(start)
+
+    if backend isa BridgeBackend
+        Dim == 4 || throw(ArgumentError("BridgeBackend requires four dimensions"))
+        communicator = _initialize_gauge_communicator(comm)
+        grid = _resolve_process_grid(process_grid, dimensions, communicator)
+        return Initialize_Gaugefields(Int(colors), halo_width, dimensions...;
+            condition, accelerator="Bridge++", PEs=grid, comm=communicator,
+            boundarycondition=boundary_phases, elementtype=eltype, seed,
+            rng_algorithm=rng, verbose_level=Int(verbose))
+    end
 
     if backend isa LatticeMatricesBackend
         communicator = _initialize_gauge_communicator(comm)
@@ -262,6 +276,7 @@ end
 
 """Return the backend used by a gauge link or gauge configuration."""
 gauge_backend(::AbstractGaugefields) = LegacyBackend()
+gauge_backend(::Gaugefields_4D_Bridge) = BridgeBackend()
 gauge_backend(::_LatticeMatricesGaugefield) = LatticeMatricesBackend()
 gauge_backend(U::AbstractVector{<:AbstractGaugefields}) = gauge_backend(_first_gauge_link(U))
 
@@ -316,7 +331,9 @@ function copy_configuration!(
         throw(DimensionMismatch("destination and source lattice sizes differ"))
     gauge_num_colors(destination) == gauge_num_colors(source) ||
         throw(DimensionMismatch("destination and source color counts differ"))
-    gauge_halo_width(destination) == gauge_halo_width(source) ||
+    first(destination) isa Gaugefields_4D_Bridge ||
+        first(source) isa Gaugefields_4D_Bridge ||
+        gauge_halo_width(destination) == gauge_halo_width(source) ||
         throw(DimensionMismatch("destination and source halo widths differ"))
     substitute_U!(destination, source)
     return destination
@@ -416,6 +433,12 @@ function measure_polyakov_loop(U; normalize::Bool=true)
     value = calculate_Polyakov_loop(U, temp1, temp2)
     return normalize ? value / gauge_num_colors(U) : value
 end
+
+# Reuse the existing shift and halo implementations for measurements.
+measure_plaquette(U::Vector{<:Gaugefields_4D_Bridge}; normalize::Bool=true) =
+    measure_plaquette(from_bridge(U); normalize)
+measure_polyakov_loop(U::Vector{<:Gaugefields_4D_Bridge}; normalize::Bool=true) =
+    measure_polyakov_loop(from_bridge(U); normalize)
 
 """Construct the standard Wilson gradient-flow integrator."""
 function gradient_flow(U; steps::Integer=1, step_size::Real=0.01)
@@ -894,6 +917,7 @@ end
 export AbstractGaugeBackend,
     LatticeMatricesBackend,
     LegacyBackend,
+    BridgeBackend,
     gauge_configuration,
     gauge_backend,
     gauge_lattice_size,

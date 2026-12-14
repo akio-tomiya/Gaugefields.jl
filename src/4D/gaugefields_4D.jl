@@ -30,6 +30,12 @@ function __init__()
         include("../../ext/deprecated/mpi/2D/TA_gaugefields_2D_mpi.jl")
         include("../../ext/deprecated/mpi/4D/TA_gaugefields_4D_mpi.jl")
 
+        @eval begin
+            _bridge_layout(a::Gaugefields_4D_wing_mpi) = (a.PEs, MPI.COMM_WORLD)
+            substitute_U!(a::Gaugefields_4D_Bridge, b::Gaugefields_4D_wing_mpi) = _pack_bridge!(a, b)
+            substitute_U!(a::Gaugefields_4D_wing_mpi, b::Gaugefields_4D_Bridge) = _unpack_bridge!(a, b)
+        end
+
         Core.eval(parentmodule(@__MODULE__), quote
             import .AbstractGaugefields_module:
                 Gaugefields_4D_wing_mpi,
@@ -70,6 +76,7 @@ include("./deprecated/kernelfunctions/gaugefields_4D_jacckernels.jl")
 
 
 include("mpi_jacc/gaugefields_4D_MPILattice.jl")
+include("bridge/gaugefields_4D_Bridge.jl")
 
 
 function Base.size(U::Gaugefields_4D{NC}) where {NC}

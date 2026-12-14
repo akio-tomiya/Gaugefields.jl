@@ -58,6 +58,8 @@ comm = nothing
 #end
 import .AbstractGaugefields_module:
     Gaugefields_4D_accelerator
+import .AbstractGaugefields_module: Gaugefields_4D_Bridge, bridge_gaugefields, bridge_buffer, to_bridge, from_bridge
+export Gaugefields_4D_Bridge, bridge_gaugefields, bridge_buffer, to_bridge, from_bridge
 
 # Write your package code here.
 import .Verboseprint_mpi:

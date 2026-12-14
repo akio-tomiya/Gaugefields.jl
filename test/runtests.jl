@@ -11,6 +11,7 @@ include("float32_precision.jl")
 include("float32_dynamics.jl")
 include("nersc_io.jl")
 include("milc_io.jl")
+include("bridge_gaugefields.jl")
 import Wilsonloop: loops_staple
 
 @testset "High-level API" begin
