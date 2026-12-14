@@ -99,6 +99,22 @@ Call `MPI.Init(...)` explicitly before constructing a field only when custom
 initialization options such as the thread level are needed. Gaugefields never
 calls `MPI.Finalize()`.
 
+## Optional Bridge++ C wrapper
+
+[The wrapper directory](optional/bridgepp-c/) contains the C API, build
+scripts, tests and a [build and linking skill](optional/bridgepp-c/SKILL.md).
+The wrapper is built only on request. Standard Bridge++ storage and
+conversion in Julia need no native library. For native fields, build the
+wrapper against Bridge++ 2.1.3 and pass the resulting shared library path
+explicitly to `BridgeContext(lib, U)`.
+
+Find the bundle in an installed copy with
+
+```julia
+using Gaugefields
+wrapper = joinpath(pkgdir(Gaugefields), "optional", "bridgepp-c")
+```
+
 # How to use
 
 ## Recommended high-level API

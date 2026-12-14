@@ -104,6 +104,9 @@ resize, reset or release the C++ field while a view or pointer is in use.
 ### Native Bridge++ fields
 
 The internal `Gaugefields.BridgePP` module owns the C wrapper bindings.
+Locate the optional sources with
+`joinpath(pkgdir(Gaugefields), "optional", "bridgepp-c")`. That directory
+includes a Makefile, the C and Julia tests, and a `SKILL.md` for agents.
 `using Gaugefields` and standard field conversions do not load a wrapper.
 Every `BridgeContext` requires an explicit path to a shared library implementing
 the Bridge++ C field API. A relative path is resolved against `pwd()`.
@@ -117,17 +120,14 @@ run load MPI.jl before creating the Julia configuration.
 ```julia
 lib = "/path/to/libbridge_c.so"  # replace with the desired wrapper file
 ctx = BridgeContext(lib, U)
-try
-    B = to_bridge(U)
-    to_bridge_native(B, ctx) do native
-        restored = to_bridge(native)
-        @assert bridge_buffer(restored) == bridge_buffer(B)
-        copy_bridge!(native, B)          # overwrite the existing C++ field
-        copy_bridge!(restored, native)   # read into existing Julia storage
-    end
-finally
-    close(ctx)
-end
+B = to_bridge(U)
+native = to_bridge_native(B, ctx)
+restored = to_bridge(native)
+@assert bridge_buffer(restored) == bridge_buffer(B)
+copy_bridge!(native, B)          # overwrite the existing C++ field
+copy_bridge!(restored, native)   # read into existing Julia storage
+close(native)
+close(ctx)
 ```
 
 The context reads the geometry of `U` without copying its links. A standard

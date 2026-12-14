@@ -1,0 +1,11 @@
+BRIDGE_C_1 {
+  global: bridge_init; bridge_local_geometry; bridge_solver_create;
+          bridge_solver_set_gauge; bridge_apply; bridge_solve;
+          bridge_solver_create_field_g; bridge_solver_set_gauge_field_g;
+          bridge_field_create; bridge_field_write; bridge_field_read; bridge_field_destroy;
+          bridge_solver_create_native; bridge_solver_set_gauge_native;
+          bridge_apply_native; bridge_solve_native;
+          bridge_solver_supported; bridge_solver_create_native_ex;
+          bridge_solver_destroy; bridge_shutdown;
+  local: *;
+};

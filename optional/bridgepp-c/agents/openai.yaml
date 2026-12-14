@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bridge++ C Wrapper"
+  short_description: "Build and link Bridge++ for Gaugefields.jl"
+  default_prompt: "Use $bridgepp-c to build and verify the optional Bridge++ C wrapper for my Julia environment."
