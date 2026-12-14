@@ -103,17 +103,22 @@ resize, reset or release the C++ field while a view or pointer is in use.
 
 ### Native Bridge++ fields
 
-Use a shared library implementing the Bridge++ C field API. The selected
-library determines the backend. The CPU build uses standard storage.
-The OpenACC build packs the gauge with Bridge++ and transfers it to the GPU.
+The internal `Gaugefields.BridgePP` module owns the C wrapper bindings.
+`using Gaugefields` and standard field conversions do not load a wrapper.
+Every `BridgeContext` requires an explicit path to a shared library implementing
+the Bridge++ C field API. A relative path is resolved against `pwd()`.
+The module never selects a default library or reads an environment variable
+to locate one. The chosen file determines the backend. The CPU build uses
+standard storage, QXS packs SIMD tiles, and OpenACC transfers fields to the GPU.
 The C wrapper supports three colors and uses MPI_COMM_WORLD. Configure
 MPI.jl and the wrapper with the same MPI implementation. In a distributed
 run load MPI.jl before creating the Julia configuration.
 
 ```julia
-B = to_bridge(U)
-ctx = BridgeContext(ENV["BRIDGE_C_LIBRARY"], B)
+lib = "/path/to/libbridge_c.so"  # replace with the desired wrapper file
+ctx = BridgeContext(lib, U)
 try
+    B = to_bridge(U)
     to_bridge_native(B, ctx) do native
         restored = to_bridge(native)
         @assert bridge_buffer(restored) == bridge_buffer(B)
@@ -124,6 +129,12 @@ finally
     close(ctx)
 end
 ```
+
+The context reads the geometry of `U` without copying its links. A standard
+configuration `B` is also accepted. Use `ctx.library_path` to inspect the
+absolute path. For a one-time conversion, `to_bridge_native(U, ctx)` also
+accepts the original configuration and stages it in standard storage.
+Use the same backend on every rank. Each rank must be able to open its file.
 
 A context owns one initialization and shutdown cycle. Pass
 `initialize=false` to attach to an already initialized C wrapper and leave

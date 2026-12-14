@@ -25,6 +25,14 @@ const C = Gaugefields.Communication
     raw = reference[:, :, ranges(coords)..., :]
     B = bridge_gaugefields(raw; PEs=grid, comm)
     @test bridge_buffer(B) === raw
+    @testset "Explicit Bridge++ library" begin
+        @test parentmodule(BridgeContext) === Gaugefields.BridgePP
+        @test !applicable(BridgeContext, B)
+        @test_throws ArgumentError BridgeContext("", B)
+        @test_throws ArgumentError BridgeContext("  ", B; initialize=false)
+        @test_throws ArgumentError BridgeContext(joinpath(@__DIR__, "missing-wrapper.so"), B)
+        @test_throws ArgumentError BridgeContext(@__DIR__, B)
+    end
     @test gauge_backend(B) isa BridgeBackend
     @test gauge_process_grid(B) == grid
     @test gauge_lattice_size(B) == dims
