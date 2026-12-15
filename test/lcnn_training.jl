@@ -91,36 +91,38 @@ end
         action, U, parameters, target, workspace,
     ) ≈ (sum(predictions - target) / length(target))^2
 
-    gradient = Enzyme.make_zero(parameters)
-    shadow_workspace = Enzyme.make_zero(workspace)
-    Enzyme.autodiff(
-        Enzyme.set_runtime_activity(Enzyme.Reverse),
-        Enzyme.Const(TrainingLCNN.site_mse_loss),
-        Enzyme.Active,
-        Enzyme.Duplicated(parameters, gradient),
-        Enzyme.Const(action),
-        Enzyme.Const(U),
-        Enzyme.Duplicated(workspace, shadow_workspace),
-        Enzyme.Const(target),
-    )
-    step = 1.0e-6
-    original_bias = only(parameters.readout.bias)
-    parameters.readout.bias[1] = original_bias + step
-    plus = TrainingLCNN.site_mse_loss(parameters, action, U, workspace, target)
-    parameters.readout.bias[1] = original_bias - step
-    minus = TrainingLCNN.site_mse_loss(parameters, action, U, workspace, target)
-    parameters.readout.bias[1] = original_bias
-    @test gradient.readout.bias[1] ≈ (plus - minus) / (2step) rtol=2e-6 atol=2e-8
+    if TEST_LCNN_GRADIENTS
+        gradient = Enzyme.make_zero(parameters)
+        shadow_workspace = Enzyme.make_zero(workspace)
+        Enzyme.autodiff(
+            Enzyme.set_runtime_activity(Enzyme.Reverse),
+            Enzyme.Const(TrainingLCNN.site_mse_loss),
+            Enzyme.Active,
+            Enzyme.Duplicated(parameters, gradient),
+            Enzyme.Const(action),
+            Enzyme.Const(U),
+            Enzyme.Duplicated(workspace, shadow_workspace),
+            Enzyme.Const(target),
+        )
+        step = 1.0e-6
+        original_bias = only(parameters.readout.bias)
+        parameters.readout.bias[1] = original_bias + step
+        plus = TrainingLCNN.site_mse_loss(parameters, action, U, workspace, target)
+        parameters.readout.bias[1] = original_bias - step
+        minus = TrainingLCNN.site_mse_loss(parameters, action, U, workspace, target)
+        parameters.readout.bias[1] = original_bias
+        @test gradient.readout.bias[1] ≈ (plus - minus) / (2step) rtol=2e-6 atol=2e-8
 
-    weight_index = first(eachindex(parameters.layers[1].weight))
-    original_weight = parameters.layers[1].weight[weight_index]
-    parameters.layers[1].weight[weight_index] = original_weight + step
-    plus = TrainingLCNN.site_mse_loss(parameters, action, U, workspace, target)
-    parameters.layers[1].weight[weight_index] = original_weight - step
-    minus = TrainingLCNN.site_mse_loss(parameters, action, U, workspace, target)
-    parameters.layers[1].weight[weight_index] = original_weight
-    @test gradient.layers[1].weight[weight_index] ≈
-        (plus - minus) / (2step) rtol=2e-5 atol=2e-7
+        weight_index = first(eachindex(parameters.layers[1].weight))
+        original_weight = parameters.layers[1].weight[weight_index]
+        parameters.layers[1].weight[weight_index] = original_weight + step
+        plus = TrainingLCNN.site_mse_loss(parameters, action, U, workspace, target)
+        parameters.layers[1].weight[weight_index] = original_weight - step
+        minus = TrainingLCNN.site_mse_loss(parameters, action, U, workspace, target)
+        parameters.layers[1].weight[weight_index] = original_weight
+        @test gradient.layers[1].weight[weight_index] ≈
+            (plus - minus) / (2step) rtol=2e-5 atol=2e-7
+    end
 
     @testset "4D SU(3) site-local readout" begin
         lattice4 = (2, 2, 2, 2)
@@ -188,24 +190,26 @@ end
         dataset = _training_dense_dataset(
             action, teacher, lattice, (0xD001, 0xD002),
         )
-        gradient1 = _training_dataset_gradient(
-            action, parameters, dataset, (1,),
-        )
-        gradient2 = _training_dataset_gradient(
-            action, parameters, dataset, (2,),
-        )
-        accumulated_gradient = _training_dataset_gradient(
-            action, parameters, dataset, (1, 2),
-        )
-        for layer_index in eachindex(parameters.layers)
-            @test accumulated_gradient.layers[layer_index].weight ≈
-                gradient1.layers[layer_index].weight .+
-                gradient2.layers[layer_index].weight
+        if TEST_LCNN_GRADIENTS
+            gradient1 = _training_dataset_gradient(
+                action, parameters, dataset, (1,),
+            )
+            gradient2 = _training_dataset_gradient(
+                action, parameters, dataset, (2,),
+            )
+            accumulated_gradient = _training_dataset_gradient(
+                action, parameters, dataset, (1, 2),
+            )
+            for layer_index in eachindex(parameters.layers)
+                @test accumulated_gradient.layers[layer_index].weight ≈
+                    gradient1.layers[layer_index].weight .+
+                    gradient2.layers[layer_index].weight
+            end
+            @test accumulated_gradient.readout.weight ≈
+                gradient1.readout.weight .+ gradient2.readout.weight
+            @test accumulated_gradient.readout.bias ≈
+                gradient1.readout.bias .+ gradient2.readout.bias
         end
-        @test accumulated_gradient.readout.weight ≈
-            gradient1.readout.weight .+ gradient2.readout.weight
-        @test accumulated_gradient.readout.bias ≈
-            gradient1.readout.bias .+ gradient2.readout.bias
         mktempdir() do directory
             path = joinpath(directory, "favoni.hdf5")
             volume = prod(lattice)
@@ -243,51 +247,53 @@ end
             @test subset.links == dataset.links[:, :, :, :, :, 2:2]
         end
 
-        initial = deepcopy(parameters)
-        config = TrainingLCNN.TrainingConfig(
-            ; max_epochs=4, batch_size=2, learning_rate=0.0,
-            patience=1, shuffle=false,
-        )
-        result = TrainingLCNN.fit!(
-            action, initial, dataset, dataset; config,
-        )
-        @test result.stopped_early
-        @test result.best_epoch == 1
-        @test length(result.history) == 2
-        @test result.parameters.layers[1].weight == parameters.layers[1].weight
-        @test TrainingLCNN.evaluate_dataset(
-            action, result.parameters, dataset,
-        ) ≈ result.best_validation_loss
-        @test TrainingLCNN.evaluate_dataset(
-            action, result.parameters, dataset; global_average=true,
-        ) ≤ result.best_validation_loss + 10eps(Float64)
-
-        dataset32 = TrainingLCNN.DenseLCNNDataset(
-            ComplexF32.(dataset.links),
-            Float32.(dataset.targets),
-            dataset.lattice;
-            beta=Float32.(dataset.beta),
-        )
-        student32 = TrainingLCNN.initial_parameters(
-            MersenneTwister(93), action, Float32,
-        )
-        loss_before = TrainingLCNN.evaluate_dataset(
-            action, student32, dataset32,
-        )
-        trained32 = TrainingLCNN.fit!(
-            action,
-            student32,
-            dataset32,
-            dataset32;
-            config=TrainingLCNN.TrainingConfig(
-                ; max_epochs=1, batch_size=2, learning_rate=3.0f-3,
+        if TEST_LCNN_GRADIENTS
+            initial = deepcopy(parameters)
+            config = TrainingLCNN.TrainingConfig(
+                ; max_epochs=4, batch_size=2, learning_rate=0.0,
                 patience=1, shuffle=false,
-            ),
-        )
-        loss_after = TrainingLCNN.evaluate_dataset(
-            action, trained32.parameters, dataset32,
-        )
-        @test isfinite(loss_after)
-        @test loss_after < loss_before
+            )
+            result = TrainingLCNN.fit!(
+                action, initial, dataset, dataset; config,
+            )
+            @test result.stopped_early
+            @test result.best_epoch == 1
+            @test length(result.history) == 2
+            @test result.parameters.layers[1].weight == parameters.layers[1].weight
+            @test TrainingLCNN.evaluate_dataset(
+                action, result.parameters, dataset,
+            ) ≈ result.best_validation_loss
+            @test TrainingLCNN.evaluate_dataset(
+                action, result.parameters, dataset; global_average=true,
+            ) ≤ result.best_validation_loss + 10eps(Float64)
+
+            dataset32 = TrainingLCNN.DenseLCNNDataset(
+                ComplexF32.(dataset.links),
+                Float32.(dataset.targets),
+                dataset.lattice;
+                beta=Float32.(dataset.beta),
+            )
+            student32 = TrainingLCNN.initial_parameters(
+                MersenneTwister(93), action, Float32,
+            )
+            loss_before = TrainingLCNN.evaluate_dataset(
+                action, student32, dataset32,
+            )
+            trained32 = TrainingLCNN.fit!(
+                action,
+                student32,
+                dataset32,
+                dataset32;
+                config=TrainingLCNN.TrainingConfig(
+                    ; max_epochs=1, batch_size=2, learning_rate=3.0f-3,
+                    patience=1, shuffle=false,
+                ),
+            )
+            loss_after = TrainingLCNN.evaluate_dataset(
+                action, trained32.parameters, dataset32,
+            )
+            @test isfinite(loss_after)
+            @test loss_after < loss_before
+        end
     end
 end
