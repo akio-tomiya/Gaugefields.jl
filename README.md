@@ -1,9 +1,10 @@
 # Gaugefields
 
-Version 1.1.16 adds experimental MILC version 5 SU(3) configuration I/O
-(`format=:milc`) for CPU, GPU, MPI, and MPI+GPU, with checksum validation and
-optional reunitarization using MILC's four sequential deviation checks.
-See the [MILC I/O guide](docs/src/utilities.md#MILC-format) and
+Version 1.1.17 adds four-dimensional gauge fields in the standard Bridge++
+`Field_G` layout and conversions to and from existing Julia gauge fields.
+These operations work without a Bridge++ installation. An optional C wrapper
+provides access to native CPU, QXS and NVIDIA OpenACC fields.
+See the [Bridge++ guide](docs/src/highlevelapi.md#bridge-standard-gauge-storage) and
 [changes.md](changes.md) for details and earlier release history.
 
 [![CI](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml)
@@ -99,7 +100,29 @@ Call `MPI.Init(...)` explicitly before constructing a field only when custom
 initialization options such as the thread level are needed. Gaugefields never
 calls `MPI.Finalize()`.
 
-## Optional Bridge++ C wrapper
+## Bridge++ gauge fields
+
+Use `to_bridge` to copy a configuration into a contiguous `ComplexF64` array
+without halos. Use `BridgeBackend()` to allocate directly in this layout.
+
+```julia
+import JACC
+JACC.@init_backend
+using Gaugefields
+
+U = gauge_configuration((4, 4, 4, 8); start=:hot, seed=17)
+B = to_bridge(U)
+raw = bridge_buffer(B)              # shares storage with B
+@assert B[1][1, 2, 1, 1, 1, 1] == raw[2, 1, 1, 1, 1, 1, 1]
+V = similar.(U)
+copy_configuration!(V, B)           # copy back and refresh the halo
+```
+
+The raw buffer stores the column index first. Pass it directly to a
+consumer of standard `Field_G` data. See the
+[conversion example](examples/bridgepp/conversion.jl) for a round trip.
+
+### Optional Bridge++ C wrapper
 
 [The wrapper directory](optional/bridgepp-c/) contains the C API, build
 scripts, tests and a [build and linking skill](optional/bridgepp-c/SKILL.md).

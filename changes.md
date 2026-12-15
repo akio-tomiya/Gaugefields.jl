@@ -1,5 +1,28 @@
 # Changes
 
+## v1.1.17
+
+- Add `BridgeBackend()` and `Gaugefields_4D_Bridge` for four-dimensional
+  gauge configurations in standard Bridge++ `Field_G` order. All four
+  directions share one halo-free `ComplexF64` host array. Access the array
+  with `bridge_buffer` or wrap an existing array with `bridge_gaugefields`.
+- Convert between this layout and LatticeMatrices/JACC or legacy fields
+  with `to_bridge`, `from_bridge` and `copy_configuration!`. Conversions
+  handle the color index order, redistribute blocks when MPI rank mappings
+  differ and refresh destination halos. They require no Bridge++ installation.
+- Bundle an [optional C wrapper](optional/bridgepp-c/) for Bridge++ 2.1.3
+  with build instructions, a linking skill and C tests for the Wilson
+  operator and solvers. Package installation does not build the wrapper.
+- Add `BridgeContext(lib, U)`, `to_bridge_native` and `copy_bridge!` for
+  SU(3) fields on standard CPU, QXS and NVIDIA OpenACC builds. The caller
+  supplies the shared library path. Each rank checks the wrapper ABI before
+  initialization. Close native fields before closing the context.
+- Test array order, ownership, precision conversion and round trips in
+  `test/bridge_gaugefields.jl` and on two MPI ranks in
+  `test/MPIJACCtest/bridge_gaugefields.jl`. Local validation covers CPU
+  and JACC CUDA with one and two ranks. The optional C and Julia checks
+  also cover CPU, QXS General and NVIDIA OpenACC wrapper builds.
+
 ## v1.1.16
 
 - Add MILC version 5 SU(3) configuration I/O (`format=:milc`) for
