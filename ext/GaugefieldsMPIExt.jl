@@ -34,4 +34,14 @@ end
     MPI.Bcast!(value, root, comm)
 @inline allreduce_sum(value, comm::MPI.Comm) = MPI.Allreduce(value, MPI.SUM, comm)
 
+# LatticeMatrices uses MPI Cartesian ranks. Bridge++ defaults to x-fastest
+# process coordinates. Exchange one local block with the corresponding peers.
+function Gaugefields.AbstractGaugefields_module._bridge_exchange!(out, input, lattice, coords, pack)
+    cart_rank = MPI.Cart_rank(lattice.cart, collect(coords))
+    bridge_rank = LinearIndices(lattice.dims)[(lattice.coords .+ 1)...] - 1
+    dest, source = pack ? (bridge_rank, cart_rank) : (cart_rank, bridge_rank)
+    MPI.Sendrecv!(input, out, lattice.cart; dest, source, sendtag=0, recvtag=0)
+    return nothing
+end
+
 end

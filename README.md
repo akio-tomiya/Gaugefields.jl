@@ -1,10 +1,6 @@
 # Gaugefields
 
-Version 1.1.16 adds experimental MILC version 5 SU(3) configuration I/O
-(`format=:milc`) for CPU, GPU, MPI, and MPI+GPU, with checksum validation and
-optional reunitarization using MILC's four sequential deviation checks.
-See the [MILC I/O guide](docs/src/utilities.md#MILC-format) and
-[changes.md](changes.md) for details and earlier release history.
+Version 1.1.17 adds Bridge++ gauge field storage, conversions and an optional C wrapper. See [changes.md](changes.md#v1117).
 
 [![CI](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml)
 [![v1 documentation](https://img.shields.io/badge/docs-v1-blue.svg)](https://akio-tomiya.github.io/Gaugefields.jl/v1/)

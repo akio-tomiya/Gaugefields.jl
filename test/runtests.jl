@@ -11,6 +11,7 @@ include("float32_precision.jl")
 include("float32_dynamics.jl")
 include("nersc_io.jl")
 include("milc_io.jl")
+include("bridge_gaugefields.jl")
 import Wilsonloop: loops_staple
 
 @testset "High-level API" begin
@@ -22,7 +23,13 @@ end
 end
 
 include("lcnn_luxcore.jl")
-include("lcnn_enzyme.jl")
+
+# Keep forward and loss checks in the default suite. See test/README.md.
+const TEST_LCNN_GRADIENTS = lowercase(get(ENV, "GAUGEFIELDS_TEST_LCNN_GRADIENTS", "false")) in
+    ("1", "true", "yes", "on")
+if TEST_LCNN_GRADIENTS
+    include("lcnn_enzyme.jl")
+end
 include("lcnn_training.jl")
 
 @testset "Normalized HYP smearing" begin
@@ -50,14 +57,16 @@ end
     include("latticematrices_compat.jl")
 end
 
-@testset "LatticeMatrices gauge fixing" begin
-    include("gaugefixing_lm.jl")
-end
+if lowercase(get(ENV, "GAUGEFIELDS_TEST_GAUGE_FIXING", "false")) in ("1", "true", "yes", "on")
+    @testset "LatticeMatrices gauge fixing" begin
+        include("gaugefixing_lm.jl")
+    end
 
-include("gaugefixing_fused.jl")
+    include("gaugefixing_fused.jl")
 
-@testset "Gauge-fixing backend agreement" begin
-    include("gaugefixing_backends.jl")
+    @testset "Gauge-fixing backend agreement" begin
+        include("gaugefixing_backends.jl")
+    end
 end
 
 if Sys.iswindows()

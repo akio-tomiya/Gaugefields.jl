@@ -1,14 +1,18 @@
 # Fused MPILattice gauge-fixing regression
 
-`gaugefixing_fused.jl` runs the same tests with the selected JACC backend and
-LatticeMatrices communicator. It is included in the standard CPU tests. The
-two-rank MPI CI job runs `MPIJACCtest/gaugefixing_fused.jl`.
+`gaugefixing_fused.jl` runs with the selected JACC backend and
+LatticeMatrices communicator. Gauge fixing is [opt-in](README.md) for
+`Pkg.test()`. The standalone commands below run directly without a flag.
 
-From an environment containing this checkout, JACC, LatticeMatrices, and Test:
+Replace `ENV` with an environment containing this checkout, JACC,
+LatticeMatrices and Test. The MPI commands also require MPI.jl and
+`mpiexecjl`.
 
 ```sh
 julia --project=ENV test/gaugefixing_fused.jl
-mpiexecjl --project=ENV -n 2 julia --project=ENV test/MPIJACCtest/gaugefixing_fused.jl
+mpiexecjl --project=ENV -n 1 julia --threads=1 --project=ENV test/MPIJACCtest/gaugefixing_legacy_backends.jl
+mpiexecjl --project=ENV -n 2 julia --threads=1 --project=ENV test/MPIJACCtest/gaugefixing_legacy_backends.jl
+mpiexecjl --project=ENV -n 2 julia --threads=1 --project=ENV test/MPIJACCtest/gaugefixing_fused.jl
 ```
 
 For GPU runs, configure JACC's GPU backend before loading the package and use

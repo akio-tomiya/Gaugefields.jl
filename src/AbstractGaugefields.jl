@@ -408,6 +408,8 @@ Initialize_Gaugefields(NC,NDW,NN...;
     condition = "cold",mpi = false,PEs=nothing,mpiinit = nothing,verbose_level = 2,randomnumber="Random")
 ```
 Initialize gaugefields. 2D, 3D, or 4D is supported.
+Use `accelerator="Bridge++"` with `NDW=0` for a four-dimensional
+`ComplexF64` configuration in Bridge++ standard storage order.
 
 ### Examples
 If you want to have randomely distributed gauge fields (so-called "hot start") in four dimension, just do:
@@ -481,6 +483,12 @@ function Initialize_Gaugefields(
 
 
     Dim = length(NN)
+    if accelerator == "Bridge++"
+        length(boundarycondition) == 4 && all(isone, boundarycondition) || throw(ArgumentError(
+            "Bridge++ stores bare links. Set fermion boundary signs on the operator."))
+        return _initialize_bridge(NC, NDW, NN; condition, PEs, comm, verbose_level,
+            singleprecision, elementtype, randomnumber, seed, rng_algorithm)
+    end
     if condition == "cold"
         u1 = IdentityGauges(
             NC,

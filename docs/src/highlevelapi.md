@@ -11,11 +11,11 @@ gauge_configuration(lattice; kwargs...)
 
 | Keyword | Default | Choices or constraints |
 | --- | --- | --- |
-| `backend` | `LatticeMatricesBackend()` | `LatticeMatricesBackend()` or `LegacyBackend()` |
+| `backend` | `LatticeMatricesBackend()` | `LatticeMatricesBackend()`, `LegacyBackend()` or `BridgeBackend()` |
 | `colors` | `3` | Positive integer |
-| `halo` | `1` | Nonnegative integer |
+| `halo` | `1` | Nonnegative integer. BridgeBackend defaults to and requires `0` |
 | `start` | `:cold` | `:cold`, `:hot` |
-| `seed` | `nothing` | Integer seed or `nothing`; explicit seeds require LM |
+| `seed` | `nothing` | Integer seed or `nothing`; explicit seeds require LM or BridgeBackend |
 | `process_grid` | `nothing` | `nothing`/`:auto`, or a positive integer tuple/vector of length `Dim` |
 | `comm` | `nothing` | Serial without MPI; `MPI.COMM_WORLD` after `using MPI`; or an explicit serial/MPI communicator |
 | `boundary` | `:periodic` | `:periodic` or one phase per dimension |
@@ -36,6 +36,119 @@ constructs the first MPI-backed field. An application may instead pass
 `MPI.Init(...)` first when custom initialization options are needed.
 Gaugefields never calls `MPI.Finalize()`.
 
+## Bridge++ standard gauge storage
+
+Use `BridgeBackend()` to allocate a four-dimensional configuration in the
+standard host layout of Bridge++ `Field_G`. Each direction is a
+`Gaugefields_4D_Bridge` view into one contiguous `ComplexF64` array. No
+Bridge++ installation is required to create or convert the arrays.
+
+```julia
+using Gaugefields
+dims = (4, 4, 4, 8)
+U = gauge_configuration(dims; start=:hot, seed=17)
+B = to_bridge(U)                  # independent copy of the interior
+V = from_bridge(B, U)             # same storage, precision and halo as U
+copy_configuration!(B, U)         # reuse B
+copy_configuration!(V, B)         # refresh V and its halo
+substitute_U!(V[2], B[2])         # copy one direction
+
+cold = gauge_configuration(dims; backend=BridgeBackend())
+cold2 = Initialize_Gaugefields(3, 0, dims...; accelerator="Bridge++")
+```
+
+The prototype in `from_bridge(B, U)` is unchanged. Without a prototype,
+`from_bridge(B)` selects serial halo-free storage on one rank and
+LatticeMatrices with a one-site halo on multiple ranks. Conversions support
+LatticeMatrices/JACC and the legacy 4D serial, MPI and accelerator fields.
+Real destinations require zero imaginary parts. Single-precision destinations
+round to their element type. Boundary phases belong to the destination
+prototype and are absent from the standard buffer.
+
+Use the same communicator and process grid for both fields. All ranks must
+participate in distributed conversions in the same order. The Bridge++ grid
+uses the default x-fastest rank mapping. Conversion redistributes local blocks
+when LatticeMatrices Cartesian coordinates differ. GPU transfers use the
+local interior only. For calculations requiring shifts or forces, convert
+back to the computation backend first. The high-level plaquette and Polyakov
+loop measurements do this internally.
+
+### Array order and ownership
+
+`raw = bridge_buffer(B)` returns the underlying array without a copy.
+For one-based **local** indices,
+`B[μ][i,j,x,y,z,t] == raw[j,i,x,y,z,t,μ]`. The column varies fastest,
+followed by the row, x, y, z, t and direction. Each complex number stores
+its real part followed by its imaginary part. The index swap is a transpose
+without conjugation. Pass this buffer only to consumers that expect the
+standard `Field_G` layout. Interfaces that already transpose Julia matrices
+on input need logical Julia order. Device-specific packed formats require
+their own conversion.
+
+Wrap a Julia array with `bridge_gaugefields(raw)`. For an existing C++ field
+with four directions, use its data pointer and keep the owning handle alive.
+
+```julia
+function borrow_field(owner, data_ptr::Ptr{Cdouble}, nc, local_dims, grid, comm)
+    raw = unsafe_wrap(Array, Ptr{ComplexF64}(data_ptr),
+                      (nc, nc, local_dims..., 4); own=false)
+    return bridge_gaugefields(raw; owner, PEs=grid, comm)
+end
+```
+
+The caller must verify the buffer size and alignment before wrapping it.
+The links retain `owner`. Keep the links alive while using `raw` or a pointer
+derived from it, including with `GC.@preserve B` around foreign calls. Never
+resize, reset or release the C++ field while a view or pointer is in use.
+
+### Native Bridge++ fields
+
+The internal `Gaugefields.BridgePP` module owns the C wrapper bindings.
+Locate the optional sources with
+`joinpath(pkgdir(Gaugefields), "optional", "bridgepp-c")`. That directory
+includes a Makefile, the C and Julia tests, and a `SKILL.md` for agents.
+`using Gaugefields` and standard field conversions do not load a wrapper.
+Every `BridgeContext` requires an explicit path to a shared library implementing
+the Bridge++ C field API. A relative path is resolved against `pwd()`.
+The module never selects a default library or reads an environment variable
+to locate one. Before initialization, every rank checks that
+`bridge_abi_version()` returns 1. Rebuild older wrappers from the bundled
+sources if this query is missing or returns a different version.
+The chosen file determines the backend. The CPU build uses
+standard storage, QXS packs SIMD tiles, and OpenACC transfers fields to the GPU.
+The C wrapper supports three colors and uses MPI_COMM_WORLD. Configure
+MPI.jl and the wrapper with the same MPI implementation. In a distributed
+run load MPI.jl before creating the Julia configuration.
+
+```julia
+lib = "/path/to/libbridge_c.so"  # replace with the desired wrapper file
+ctx = BridgeContext(lib, U)
+B = to_bridge(U)
+native = to_bridge_native(B, ctx)
+restored = to_bridge(native)
+@assert bridge_buffer(restored) == bridge_buffer(B)
+copy_bridge!(native, B)          # overwrite the existing C++ field
+copy_bridge!(restored, native)   # read into existing Julia storage
+close(native)
+close(ctx)
+```
+
+The context reads the geometry of `U` without copying its links. A standard
+configuration `B` is also accepted. Use `ctx.library_path` to inspect the
+absolute path. For a one-time conversion, `to_bridge_native(U, ctx)` also
+accepts the original configuration and stages it in standard storage.
+Use the same backend on every rank. Each rank must be able to open its file.
+
+A context owns one initialization and shutdown cycle. Pass
+`initialize=false` to attach to an already initialized C wrapper and leave
+shutdown to the caller. Use one context for all gauges and spinors, with
+the same geometry on every call. The two-argument form
+`native = to_bridge_native(B, ctx)` keeps the field alive until
+`close(native)`. The do-block form closes it on exit. Use
+`bridge_handle(native)` to borrow the opaque C handle for native solver
+calls. The handle is valid only while the field is open. Close all fields
+and solvers before closing the context, in matching order on all ranks.
+
 ## Metadata
 
 These functions accept either one link or a complete configuration where
@@ -43,7 +156,7 @@ applicable:
 
 | Function | Result |
 | --- | --- |
-| `gauge_backend(U)` | `LatticeMatricesBackend()` or `LegacyBackend()` |
+| `gauge_backend(U)` | `LatticeMatricesBackend()`, `LegacyBackend()` or `BridgeBackend()` |
 | `gauge_lattice_size(U)` | Global lattice-size tuple |
 | `gauge_num_colors(U)` | Number of colors |
 | `gauge_halo_width(U)` | Halo width |

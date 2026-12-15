@@ -1,5 +1,81 @@
 # Changes
 
+## v1.1.17
+
+- Add `BridgeBackend()` and `Gaugefields_4D_Bridge` for four-dimensional
+  gauge configurations in standard Bridge++ `Field_G` order. All four
+  directions share one halo-free `ComplexF64` host array. Access the array
+  with `bridge_buffer` or wrap an existing array with `bridge_gaugefields`.
+- Convert between this layout and LatticeMatrices/JACC or legacy fields
+  with `to_bridge`, `from_bridge` and `copy_configuration!`. Conversions
+  handle the color index order, redistribute blocks when MPI rank mappings
+  differ and refresh destination halos. They require no Bridge++ installation.
+- Bundle an [optional C wrapper](optional/bridgepp-c/) for Bridge++ 2.1.3
+  with build instructions, a linking skill and C tests for the Wilson
+  operator and solvers. Package installation does not build the wrapper.
+- Add `BridgeContext(lib, U)`, `to_bridge_native` and `copy_bridge!` for
+  SU(3) fields on standard CPU, QXS and NVIDIA OpenACC builds. The caller
+  supplies the shared library path. Each rank checks the wrapper ABI before
+  initialization. Close native fields before closing the context.
+- Test array order, ownership, precision conversion and round trips in
+  `test/bridge_gaugefields.jl` and on two MPI ranks in
+  `test/MPIJACCtest/bridge_gaugefields.jl`. Local validation covers CPU
+  and JACC CUDA with one and two ranks. The optional C and Julia checks
+  also cover CPU, QXS General and NVIDIA OpenACC wrapper builds.
+
+### Converting gauge fields
+
+Use `BridgeBackend()` to allocate a configuration directly in standard
+Bridge++ storage. To convert an existing configuration, use `to_bridge(U)`.
+It copies the local interior into a new buffer. The four link fields in
+`B` share that buffer, so changes to `raw` affect `B` and leave `U` intact.
+
+```julia
+import JACC
+JACC.@init_backend
+using Gaugefields
+
+U = gauge_configuration((4, 4, 4, 8); start=:hot, seed=17)
+B = to_bridge(U)
+raw = bridge_buffer(B)              # shares storage with B
+@assert B[1][1, 2, 1, 1, 1, 1] == raw[2, 1, 1, 1, 1, 1, 1]
+V = similar.(U)
+copy_configuration!(V, B)           # copy back and refresh the halo
+```
+
+For local site coordinates `x, y, z, t` and direction `μ`, the matrix element
+`B[μ][i, j, x, y, z, t]` is stored at `raw[j, i, x, y, z, t, μ]`.
+The column index varies fastest. Pass this buffer directly to C functions
+that accept standard `Field_G` data. Transposing it again would swap the
+color indices. See the [conversion example](examples/bridgepp/conversion.jl)
+and the [guide to layout and ownership](docs/src/highlevelapi.md#bridge-standard-gauge-storage).
+
+### Using native Bridge++ fields
+
+The [wrapper directory](optional/bridgepp-c/) contains the C API, build
+scripts, tests and a [build and linking skill](optional/bridgepp-c/SKILL.md).
+Locate it in an installed copy of Gaugefields with
+
+```julia
+using Gaugefields
+wrapper = joinpath(pkgdir(Gaugefields), "optional", "bridgepp-c")
+```
+
+Build the wrapper against Bridge++ 2.1.3 and pass the path to
+`libbridge_c.so` explicitly to `BridgeContext(lib, U)`. The selected
+library determines whether the native field uses standard CPU storage,
+QXS SIMD tiles or NVIDIA OpenACC device memory. If an older library
+lacks `bridge_abi_version()` or reports an ABI other than 1, rebuild it
+from the bundled sources.
+
+Use `to_bridge_native(B, ctx)` to create a native field. After updating
+`B`, use `copy_bridge!(native, B)` to refresh the C++ copy or
+`copy_bridge!(B, native)` to read it back. In distributed runs, use the
+same MPI implementation for MPI.jl and the wrapper. All ranks in
+`MPI_COMM_WORLD` must call the operations in the same order. See the
+[native field example](docs/src/highlevelapi.md#native-bridge-fields)
+for initialization and cleanup.
+
 ## v1.1.16
 
 - Add MILC version 5 SU(3) configuration I/O (`format=:milc`) for
