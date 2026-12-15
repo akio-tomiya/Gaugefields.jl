@@ -103,16 +103,22 @@ resize, reset or release the C++ field while a view or pointer is in use.
 
 ### Native Bridge++ fields
 
-The internal `Gaugefields.BridgePP` module owns the C wrapper bindings.
-Locate the optional sources with
-`joinpath(pkgdir(Gaugefields), "optional", "bridgepp-c")`. That directory
-includes a Makefile, the C and Julia tests, and a `SKILL.md` for agents.
+The optional wrapper manages initialization, MPI geometry, device selection
+and native SU(3) gauge storage. The installed guide at
+`joinpath(pkgdir(Gaugefields), "optional", "bridgepp-c", "bridge.md")`
+covers compiler selection, migration and examples. Use
+`Gaugefields.build_bridge(source)` to compile an unmodified source tree.
+Pass its result or an existing build directory to
+`Gaugefields.build_bridge_wrapper(bridge)` to obtain the absolute path to
+`libbridge_c.so`. For spinors and solvers use the combined `libbridge_ldo.so`
+from LatticeDiracOperators.jl throughout the session.
+
 `using Gaugefields` and standard field conversions do not load a wrapper.
 Every `BridgeContext` requires an explicit path to a shared library implementing
 the Bridge++ C field API. A relative path is resolved against `pwd()`.
 The module never selects a default library or reads an environment variable
 to locate one. Before initialization, every rank checks that
-`bridge_abi_version()` returns 1. Rebuild older wrappers from the bundled
+`bridge_abi_version()` returns 2. Rebuild older wrappers from the bundled
 sources if this query is missing or returns a different version.
 The chosen file determines the backend. The CPU build uses
 standard storage, QXS packs SIMD tiles, and OpenACC transfers fields to the GPU.
@@ -141,13 +147,14 @@ Use the same backend on every rank. Each rank must be able to open its file.
 
 A context owns one initialization and shutdown cycle. Pass
 `initialize=false` to attach to an already initialized C wrapper and leave
-shutdown to the caller. Use one context for all gauges and spinors, with
+shutdown to the caller. Use one context for all gauge fields, with
 the same geometry on every call. The two-argument form
 `native = to_bridge_native(B, ctx)` keeps the field alive until
 `close(native)`. The do-block form closes it on exit. Use
-`bridge_handle(native)` to borrow the opaque C handle for native solver
-calls. The handle is valid only while the field is open. Close all fields
-and solvers before closing the context, in matching order on all ranks.
+`bridge_handle(native)` to borrow the opaque C gauge handle for native
+calls. This handle is not a pointer to the raw array. It is valid only
+while the field is open. Close all handles before closing the context,
+in matching order on all ranks.
 
 ## Metadata
 

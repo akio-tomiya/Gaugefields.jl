@@ -24,6 +24,27 @@ U(1) fields and the specialized `Oneinstanton` and
 `Oneinstanton_SUN_embedded` constructors are covered in
 [Two and three dimensions](dimensions.md).
 
+## Bridge++ gauge fields
+
+See [standard storage and native transfers](highlevelapi.md#Bridge-standard-gauge-storage)
+for layout, ownership and MPI conventions.
+
+```@docs
+BridgeBackend
+Gaugefields_4D_Bridge
+bridge_gaugefields
+bridge_buffer
+to_bridge
+from_bridge
+Gaugefields.build_bridge
+Gaugefields.build_bridge_wrapper
+BridgeContext
+BridgeNativeGaugefield
+to_bridge_native
+copy_bridge!
+bridge_handle
+```
+
 ## Momenta and measurements
 
 ```@docs

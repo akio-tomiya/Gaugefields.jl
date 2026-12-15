@@ -388,8 +388,9 @@ export Traceless_AntiHermitian
 include("./molecular_dynamics.jl")
 include("./API.jl")
 include("BridgePP/BridgePP.jl")
-import .BridgePP: BridgeContext, BridgeNativeField, to_bridge_native, bridge_handle, copy_bridge!
-export BridgeContext, BridgeNativeField, to_bridge_native, bridge_handle, copy_bridge!
+import .BridgePP: build_bridge, build_bridge_wrapper
+import .BridgePP: BridgeContext, BridgeNativeGaugefield, to_bridge_native, bridge_handle, copy_bridge!
+export BridgeContext, BridgeNativeGaugefield, to_bridge_native, bridge_handle, copy_bridge!
 include("./output/nersc.jl")
 include("./output/milc.jl")
 include("./lcnn/LCNN.jl")

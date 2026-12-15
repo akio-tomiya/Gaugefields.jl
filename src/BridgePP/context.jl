@@ -1,10 +1,10 @@
 """
     BridgeContext(library::AbstractString, field; initialize=true)
 
-Open an explicit path to a Bridge++ C wrapper using the geometry of a gauge
-configuration or a standard spinor. Relative paths are resolved from pwd().
+Open an explicit path to a Bridge++ C wrapper using the geometry of a
+field. Relative paths are resolved from pwd().
 Pass `initialize=false` to attach to a running instance. Use MPI_COMM_WORLD in
-matching order. Close every field and solver before closing the session.
+matching order. Close all handles before closing the session.
 """
 mutable struct BridgeContext{C}
     library_path::String
