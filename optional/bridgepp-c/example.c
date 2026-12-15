@@ -1,31 +1,40 @@
 #include "bridge_c.h"
 #include <stdio.h>
+#include <string.h>
+#ifdef EXTERNAL_MPI
+#include <mpi.h>
+#endif
 
-/* A point source on a 4^4 unit gauge configuration, one MPI rank. */
+#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Failed: %s\n", #expr); return 1; } } while (0)
+
 int main(void) {
-    enum { V = 4*4*4*4 };
-    const int lattice[4] = {4,4,4,4}, grid[4] = {1,1,1,1}, bc[4] = {1,1,1,-1};
-    static double links[4][18*V], source[24*V], solution[24*V];
-    const double *u[4] = {links[0], links[1], links[2], links[3]};
-    for (int mu = 0; mu < 4; ++mu)
-        for (int site = 0; site < V; ++site)
-            for (int c = 0; c < 3; ++c)
-                links[mu][18*site + 2*(c + 3*c)] = 1.0;
-    source[0] = 1.0;
-
-    BridgeSolver *solver = NULL;
-    int status = bridge_init(lattice, grid);
-    if (!status) status = bridge_solver_create(&solver, u, 0.10, bc, 500, 1e-12);
-    if (!status) {
-        double residual;
-        int nconv;
-        status = bridge_solve(solver, solution, source, &residual, &nconv);
-        if (!status)
-            printf("x[0] = %.15g, relative residual = %.3e, nconv = %d\n",
-                   solution[0], residual, nconv);
-        bridge_solver_destroy(solver);
-    }
-    bridge_shutdown();
-    if (status) fprintf(stderr, "Bridge error %d\n", status);
-    return status;
+    int rank = 0, grid[4] = {1, 1, 1, 1};
+#ifdef EXTERNAL_MPI
+    MPI_Init(NULL, NULL);
+    MPI_Comm_size(MPI_COMM_WORLD, grid + 3);
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+#endif
+    const int lattice[4] = {4, 4, 4, 4 * grid[3]};
+    static double links[72 * 4*4*4*4], restored[72 * 4*4*4*4];
+    BridgeGauge *g = NULL;
+    CHECK(bridge_abi_version() == BRIDGE_ABI_VERSION);
+    CHECK(bridge_init(lattice, grid) == BRIDGE_OK);
+    for (size_t i = 0; i < sizeof links / sizeof *links; ++i)
+        links[i] = i + rank * 0.5;
+    CHECK(bridge_gauge_create(&g, links, sizeof links - 1) == BRIDGE_INVALID_ARGUMENT);
+    CHECK(bridge_gauge_create(&g, links, sizeof links) == BRIDGE_OK);
+    CHECK(bridge_shutdown() == BRIDGE_INVALID_STATE);
+    CHECK(bridge_gauge_read(g, restored, sizeof restored) == BRIDGE_OK);
+    CHECK(memcmp(links, restored, sizeof links) == 0);
+    links[1] = -3.0;
+    CHECK(bridge_gauge_write(g, links, sizeof links) == BRIDGE_OK);
+    CHECK(bridge_gauge_read(g, restored, sizeof restored) == BRIDGE_OK);
+    CHECK(memcmp(links, restored, sizeof links) == 0);
+    CHECK(bridge_gauge_destroy(g) == BRIDGE_OK);
+    CHECK(bridge_shutdown() == BRIDGE_OK);
+#ifdef EXTERNAL_MPI
+    MPI_Finalize();
+#endif
+    puts("Gauge round trip passed");
+    return 0;
 }

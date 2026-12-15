@@ -1,5 +1,18 @@
 # Changes
 
+## v1.1.18
+
+- **Breaking change for native Bridge++ users.** Rebuild the optional
+  wrapper for C ABI 2. `BridgeNativeGaugefield` replaces `BridgeNativeField`.
+  Standard Julia `Field_G` conversions are unchanged.
+- Limit the wrapper to runtime management and SU(3) gauge fields. Move
+  spinor, Wilson and solver support to LatticeDiracOperators.jl.
+- Add `Gaugefields.build_bridge` and `Gaugefields.build_bridge_wrapper`
+  for unmodified Bridge++ sources and existing builds. Support compiler,
+  flag and output directory selection. Preserve caller-owned MPI sessions.
+- Add a [Bridge++ guide](optional/bridgepp-c/bridge.md) covering migration,
+  builds and field transfers.
+
 ## v1.1.17
 
 - Add `BridgeBackend()` and `Gaugefields_4D_Bridge` for four-dimensional

@@ -60,6 +60,10 @@ The same API is used for two and three dimensions; see
 multi-GPU execution are selected through JACC and `process_grid` without
 accelerator-specific Gaugefields constructors.
 
+[`BridgeBackend()`](highlevelapi.md#Bridge-standard-gauge-storage) stores
+four-dimensional gauge configurations in Bridge++ standard order.
+Only native field transfers require the optional shared library.
+
 `LegacyBackend()` is available only when an application deliberately needs
 the serial compatibility implementation.
 
@@ -78,6 +82,6 @@ In Julia package mode:
 pkg> add Gaugefields JACC
 ~~~
 
-Gaugefields v1.1.13 requires LatticeMatrices v1.2.11 or later within the compatibility
+Gaugefields v1.1.18 requires LatticeMatrices v1.2.11 or later within the compatibility
 bounds declared by the package. Add `MPI` directly to an application that
 imports it, and add the selected GPU package when requested by JACC.

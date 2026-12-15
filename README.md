@@ -1,6 +1,6 @@
 # Gaugefields
 
-Version 1.1.17 adds Bridge++ gauge field storage, conversions and an optional C wrapper. See [changes.md](changes.md#v1117).
+Version 1.1.18 adds Julia build helpers for the [Bridge++ gauge wrapper](optional/bridgepp-c/bridge.md) and moves it to ABI 2. See [changes.md](changes.md#v1118).
 
 [![CI](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml)
 [![v1 documentation](https://img.shields.io/badge/docs-v1-blue.svg)](https://akio-tomiya.github.io/Gaugefields.jl/v1/)

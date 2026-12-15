@@ -1,4 +1,3 @@
-field_kind(::AbstractVector{<:Gaugefields_4D_Bridge}) = :gauge
 standard_field(U::AbstractVector{<:Gaugefields_4D_Bridge}) = U
 
 function field_location(U::AbstractVector{<:Gaugefields_4D_Bridge})
@@ -17,7 +16,7 @@ function field_location(U::AbstractVector{<:Gaugefields_4D})
     return (; a.NC, PN=dims .÷ grid, PEs=grid, coords, comm)
 end
 
-function to_bridge(native::BridgeNativeField{:gauge})
+function to_bridge(native::BridgeNativeGaugefield)
     ctx = native.context
     data = Array{ComplexF64}(undef, 3, 3, ctx.PN..., 4)
     return copy_bridge!(bridge_gaugefields(data; ctx.PEs, ctx.comm), native)
