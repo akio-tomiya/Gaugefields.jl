@@ -92,6 +92,10 @@ OMP_NUM_THREADS=1 ./build/point
 
 ## Data and lifetime
 
+- Call `bridge_abi_version()` to check compatibility with `BRIDGE_ABI_VERSION`
+  (currently 1). This query needs no MPI or Bridge++ initialization.
+  `BridgeContext` checks the version on every rank before loading fields.
+  Rebuild older wrappers with the sources bundled with Gaugefields.
 - Initialize once with global dimensions and a process grid in x,y,z,t order.
   Use `bridge_local_geometry` to get the rank's local extents and zero-based
   global origin. Pass only the local interior, with x varying fastest.
@@ -205,18 +209,16 @@ Every handle belongs to the library instance that created it.
 Pass the wrapper file explicitly when creating a context. Relative paths
 start at the current working directory. This example runs from the wrapper
 project directory and selects the QXS build.
-Here `U` and `x` are a Julia gauge configuration and a Wilson spinor with
-matching geometry. Release handles in reverse order.
+The example creates a standard gauge configuration and copies it into
+QXS storage. Close the native field before closing its context.
 
 ```julia
-using Gaugefields, LatticeDiracOperators
+using Gaugefields
+U = gauge_configuration((4, 4, 4, 8); backend=BridgeBackend(), start=:hot, seed=17)
 lib = abspath("build/qxs/libbridge_c.so")
 ctx = BridgeContext(lib, U)
 gauge = to_bridge_native(U, ctx)
-spinor = to_bridge_native(x, ctx)
-@assert bridge_buffer(to_bridge(gauge)) == bridge_buffer(to_bridge(U))
-@assert bridge_buffer(to_bridge(spinor)) == bridge_buffer(to_bridge(x))
-close(spinor)
+@assert bridge_buffer(to_bridge(gauge)) == bridge_buffer(U)
 close(gauge)
 close(ctx)
 ```
@@ -231,22 +233,14 @@ checks two solver handles, forced nonconvergence, a zero source and shutdown
 ordering. The two-rank test splits time and uses MPI again after shutdown.
 
 The native tests also check byte-exact gauge and spinor readback, invalid buffer sizes,
-field kinds, handle lifetime and the independent Wilson reference. The
-[Julia integration test](tests/test_julia.jl) uses a Julia environment with
-Gaugefields and LatticeDiracOperators providing the Bridge++ field APIs,
-JACC and MPI.jl configured for the same MPI library as the wrapper.
-
-The [Julia Wilson solve](tests/test_julia_wilson.jl) builds the right-hand
-side with the Julia Wilson operator on a hot gauge configuration. It solves
-with Bridge++ BiCGStab and checks both the solution error and the original
-equation using the Julia operator. Both norms include all MPI ranks.
-Set `JULIA_PROJECT` to the absolute path of the environment described above.
+field kinds, handle lifetime and the independent Wilson reference.
+The [Julia gauge test](tests/test_gaugefields.jl) checks the library,
+copies a field to native storage, updates it and verifies both reads.
+Run it with Gaugefields and the Julia standard library. Pass the path
+to the chosen build as the only argument.
 
 ```sh
-OMP_NUM_THREADS=1 julia --project="$JULIA_PROJECT" tests/test_julia_wilson.jl build/cpu/libbridge_c.so
-OMP_NUM_THREADS=1 mpirun -n 2 julia --project="$JULIA_PROJECT" tests/test_julia_wilson.jl build/gpu/libbridge_c.so
-OMP_NUM_THREADS=1 julia --project="$JULIA_PROJECT" tests/test_julia_serial.jl build/cpu/libbridge_c.so
-OMP_NUM_THREADS=1 julia --project="$JULIA_PROJECT" tests/test_julia.jl build/cpu/libbridge_c.so
-OMP_NUM_THREADS=1 mpirun -n 4 julia --project="$JULIA_PROJECT" tests/test_julia.jl build/qxs/libbridge_c.so
-OMP_NUM_THREADS=1 mpirun -n 2 julia --project="$JULIA_PROJECT" tests/test_julia.jl build/gpu/libbridge_c.so
+OMP_NUM_THREADS=1 julia --project="$JULIA_PROJECT" tests/test_gaugefields.jl build/cpu/libbridge_c.so
+OMP_NUM_THREADS=1 julia --project="$JULIA_PROJECT" tests/test_gaugefields.jl build/qxs/libbridge_c.so
+OMP_NUM_THREADS=1 julia --project="$JULIA_PROJECT" tests/test_gaugefields.jl build/gpu/libbridge_c.so
 ```

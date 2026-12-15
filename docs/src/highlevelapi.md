@@ -111,7 +111,10 @@ includes a Makefile, the C and Julia tests, and a `SKILL.md` for agents.
 Every `BridgeContext` requires an explicit path to a shared library implementing
 the Bridge++ C field API. A relative path is resolved against `pwd()`.
 The module never selects a default library or reads an environment variable
-to locate one. The chosen file determines the backend. The CPU build uses
+to locate one. Before initialization, every rank checks that
+`bridge_abi_version()` returns 1. Rebuild older wrappers from the bundled
+sources if this query is missing or returns a different version.
+The chosen file determines the backend. The CPU build uses
 standard storage, QXS packs SIMD tiles, and OpenACC transfers fields to the GPU.
 The C wrapper supports three colors and uses MPI_COMM_WORLD. Configure
 MPI.jl and the wrapper with the same MPI implementation. In a distributed

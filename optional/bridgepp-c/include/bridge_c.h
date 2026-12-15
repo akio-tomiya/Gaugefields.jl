@@ -19,6 +19,10 @@ enum BridgeStatus {
     BRIDGE_INTERNAL_ERROR = 4
 };
 
+/* This local query is safe before MPI or Bridge++ initialization. */
+#define BRIDGE_ABI_VERSION 1
+int bridge_abi_version(void);
+
 /* Call once per process. All operations use MPI_COMM_WORLD in matching order.
    Axes are x,y,z,t. The product of grid[] must equal the number of ranks.
    QXS requires local sizes divisible by 4 in x and 2 in y. */

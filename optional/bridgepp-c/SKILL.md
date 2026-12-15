@@ -38,7 +38,7 @@ the environment that contains Gaugefields.
 ```sh
 make
 lib="$BUILD_ROOT/$BACKEND/libbridge_c.so"
-nm -D --defined-only "$lib" | grep -E 'bridge_(init|field_create|solver_create_native_ex|solve_native)'
+nm -D --defined-only "$lib" | grep -E 'bridge_(abi_version|init|field_create|solver_create_native_ex|solve_native)'
 ldd "$lib"
 make check
 OMP_NUM_THREADS=1 julia --project="$JULIA_PROJECT" tests/test_gaugefields.jl "$lib"
@@ -54,11 +54,10 @@ symbols or relocation errors, inspect `$BUILD_ROOT/$BACKEND/bridge.mk` and
 rebuild with matching flags. Keep the original Bridge++ tree unchanged.
 
 Run tests on a compatible execution host. For MPI run `make check-mpi`
-with two ranks. Set `MPIRUN` for the site's launcher if needed. If
-LatticeDiracOperators with Bridge++ support, JACC and MPI.jl are available,
-run the [independent Julia Wilson check](tests/test_julia_wilson.jl) in
-a fresh process, passing the same library argument as above. Repeat under
-the launcher for distributed workloads. See [verification](README.md#verification).
+with two ranks. Set `MPIRUN` for the site's launcher if needed. If the
+Julia check reports a missing or incompatible `bridge_abi_version`, rebuild
+from the wrapper sources bundled with the active Gaugefields installation
+in a fresh output directory. See [verification](README.md#verification).
 
 Return the absolute library path, backend, checks run and any untested
 targets. Show the caller how to pass that exact path to

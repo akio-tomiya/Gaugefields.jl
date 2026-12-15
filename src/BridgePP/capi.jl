@@ -1,3 +1,6 @@
+# Keep in sync with BRIDGE_ABI_VERSION in optional/bridgepp-c/include/bridge_c.h.
+const ABI_VERSION = 1
+
 # Only the caller's explicit file may supply the C API. In particular, a
 # relative filename must never trigger a search of the system library path.
 function open_library(library, comm, initialize)
@@ -10,6 +13,12 @@ function open_library(library, comm, initialize)
         # MPI and accelerator runtimes may retain callbacks until process exit.
         flags = Libdl.RTLD_LAZY | Libdl.RTLD_LOCAL | Libdl.RTLD_NODELETE
         handle = Libdl.dlopen(path, flags)
+        query = Libdl.dlsym(handle, :bridge_abi_version; throw_error=false)
+        isnothing(query) && throw(ArgumentError(
+            "$path lacks bridge_abi_version. Rebuild the wrapper from optional/bridgepp-c."))
+        version = ccall(query, Cint, ())
+        version == ABI_VERSION || throw(ArgumentError(
+            "Bridge++ wrapper ABI $version in $path, expected $ABI_VERSION. Rebuild the wrapper from optional/bridgepp-c."))
         for name in (:bridge_field_create, :bridge_field_destroy, :bridge_field_write,
                      :bridge_field_read, :bridge_local_geometry, :bridge_shutdown)
             Libdl.dlsym(handle, name)

@@ -377,6 +377,8 @@ struct BridgeSolver {
     }
 };
 
+int bridge_abi_version(void) { return BRIDGE_ABI_VERSION; }
+
 int bridge_init(const int *lattice, const int *grid) try {
     if (state != State::fresh) return BRIDGE_INVALID_STATE;
     int finalized, initialized, provided, ranks;

@@ -76,6 +76,7 @@ static double max_error(const double *a, const double *b, int n) {
 }
 
 int main(int argc, char **argv) {
+    CHECK(bridge_abi_version() == BRIDGE_ABI_VERSION);
     int grid[4] = {1, 1, 1, 1};
     if (argc == 2) grid[3] = atoi(argv[1]);
     else if (argc == 5)
