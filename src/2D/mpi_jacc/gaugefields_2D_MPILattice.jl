@@ -45,6 +45,7 @@ struct Gaugefields_2D_MPILattice{NC,NX,NY,T,AT,NDW,TU<:LatticeMatrix{2,T,AT,NC,N
 
     function Gaugefields_2D_MPILattice(NC, NX, NY;
         NDW=1, singleprecision=false,
+        layout=nothing,
         elementtype=nothing,
         boundarycondition=ones(2),
         PEs=nothing,
@@ -85,7 +86,7 @@ struct Gaugefields_2D_MPILattice{NC,NX,NY,T,AT,NDW,TU<:LatticeMatrix{2,T,AT,NC,N
 
 
         U = LatticeMatrix(NC, NC, dim, gsize, PEs_in;
-            nw, elementtype, phases, comm0)
+            nw, elementtype, phases, comm0, layout)
         T = elementtype
         AT = typeof(U.A)
         TU = typeof(U)
@@ -290,6 +291,7 @@ function identityGaugefields_2D_MPILattice(NC, NX, NY;
     NDW=1,
     verbose_level=2,
     singleprecision=false,
+    layout=nothing,
     elementtype=nothing,
     boundarycondition=ones(4),
     PEs=nothing,
@@ -301,6 +303,7 @@ function identityGaugefields_2D_MPILattice(NC, NX, NY;
     U = Gaugefields_2D_MPILattice(NC, NX, NY;
         NDW,
         singleprecision,
+        layout,
         elementtype,
         boundarycondition,
         PEs,
@@ -317,6 +320,7 @@ function randomGaugefields_2D_MPILattice(NC, NX, NY;
     NDW=1,
     verbose_level=2,
     singleprecision=false,
+    layout=nothing,
     elementtype=nothing,
     boundarycondition=ones(4),
     PEs=nothing,
@@ -332,6 +336,7 @@ function randomGaugefields_2D_MPILattice(NC, NX, NY;
     U = Gaugefields_2D_MPILattice(NC, NX, NY;
         NDW,
         singleprecision,
+        layout,
         elementtype,
         boundarycondition,
         PEs,
@@ -485,6 +490,7 @@ function Base.similar(U::Gaugefields_2D_MPILattice{NC,NX,NY,T,AT}) where {NC,NX,
         NC, NX, NY;
         NDW,
         U.singleprecision,
+        layout=_link_layout(U.U),
         elementtype=T,
         boundarycondition,
         PEs,

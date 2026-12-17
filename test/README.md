@@ -26,3 +26,23 @@ tests in `runtests.jl`.
 
 Run the [MPI gauge-fixing tests](gaugefixing_fused.md) separately to
 check one- and two-rank configurations.
+
+## Optional link layout tests
+
+The regular suite includes a small construction and layout propagation check.
+Run these longer comparisons in an environment with Gaugefields, JACC and
+LatticeMatrices 1.3 or later. Use the same commands in separate JACC threads
+and CUDA environments. Run the MPI command with MPI.jl available and two
+ranks. CUDA with MPI requires one visible device per local rank.
+
+```sh
+julia --project=. test/link_layouts.jl
+julia --project=. test/layout_io.jl
+julia --project=. test/layout_dynamics.jl
+mpiexec -np 2 julia --project=. test/MPIJACCtest/link_layouts.jl
+```
+
+The comparisons cover all eight built-in combinations in two to four
+dimensions, copies and shifts, Bridge++ conversion, portable I/O,
+stout smearing, forces and two molecular dynamics steps. The MPI test
+also checks a nonperiodic boundary phase across rank boundaries.

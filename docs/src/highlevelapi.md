@@ -12,6 +12,7 @@ gauge_configuration(lattice; kwargs...)
 | Keyword | Default | Choices or constraints |
 | --- | --- | --- |
 | `backend` | `LatticeMatricesBackend()` | `LatticeMatricesBackend()`, `LegacyBackend()` or `BridgeBackend()` |
+| `layout` | `nothing` | LatticeMatrices gauge-link layout, available with `LatticeMatricesBackend()` |
 | `colors` | `3` | Positive integer |
 | `halo` | `1` | Nonnegative integer. BridgeBackend defaults to and requires `0` |
 | `start` | `:cold` | `:cold`, `:hot` |
@@ -35,6 +36,36 @@ constructs the first MPI-backed field. An application may instead pass
 `SerialCommunicator()`, `MPI.COMM_SELF`, or another subcommunicator. Call
 `MPI.Init(...)` first when custom initialization options are needed.
 Gaugefields never calls `MPI.Finalize()`.
+
+### LatticeMatrices gauge-link storage
+
+Choose a physical layout independently of the number of dimensions, MPI
+process grid and fermion storage. Logical indices stay the same.
+
+```julia
+import LatticeMatrices as LM
+dims = (8, 8, 8, 8)
+U = gauge_configuration(dims; start=:hot, seed=17)
+layout = LM.EvenOddLayout(LM.SplitComplexLayout{32}())
+V = gauge_configuration(dims; layout)
+copy_configuration!(V, U)
+@assert LM.lattice_layout(V[1].U) == layout
+@assert measure_plaquette(V) ≈ measure_plaquette(U)
+```
+
+Omitting `layout` keeps the original Julia type. Passing `LM.StandardLayout()`
+explicitly uses the same memory order with a distinct type. Other choices are
+`LM.SiteFirstLayout()`, `LM.BlockedLayout{B}()` and `LM.SplitComplexLayout{B}()`.
+Wrap any of these in `LM.EvenOddLayout(...)` to group sites by parity. The
+positive block width `B` must divide the local volume on every rank, or half
+that volume with even-odd storage. Even-odd storage requires an even local
+extent along at least one checkerboard axis. Split-complex layouts require
+complex elements.
+
+`similar` and `copy_configuration` preserve the link layout. Conjugate momenta
+keep their native real storage. With packed links, native smearing reuses
+four additional native input fields in its cache and writes the result in
+the requested layout. Benchmark the target workload before choosing a layout.
 
 ## Bridge++ standard gauge storage
 
@@ -314,7 +345,7 @@ smearing specifications.
 ```julia
 save_configuration(filename, U; format=:jld2, kwargs...)
 load_configuration(filename; format=:jld2, process_grid=nothing, comm=nothing,
-                   halo=nothing, boundary=nothing, eltype=nothing)
+                   halo=nothing, boundary=nothing, eltype=nothing, layout=nothing)
 load_configuration!(U, filename; format=:jld2)
 ```
 
@@ -330,9 +361,9 @@ device, communicator, process-grid, or halo arrays. It can therefore be loaded
 on CPU, GPU, MPI, or multi-GPU execution with a different decomposition.
 
 The allocating loader uses the current JACC backend. Its `process_grid`,
-`comm`, and `eltype` keywords may override the writer's execution layout and
+`comm`, `layout`, and `eltype` keywords may override the writer's execution layout and
 stored precision. The in-place loader uses the destination configuration's
-layout. Legacy object-serialized JLD2 files remain readable on one rank.
+layout. Legacy object-serialized JLD2 files remain readable on one rank with their original layout.
 
 ILDG output creates unique temporary paths in the output directory and removes
 them after packing; all ranks in `gauge_communicator(U)` must participate.

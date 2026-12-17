@@ -1,6 +1,6 @@
 # Gaugefields
 
-Version 1.1.18 adds Julia build helpers for the [Bridge++ gauge wrapper](optional/bridgepp-c/bridge.md) and moves it to ABI 2. See [changes.md](changes.md#v1118).
+Version 1.2.0 adds [configurable gauge-link storage](#gauge-link-storage) and requires LatticeMatrices 1.3.0 or later. See [changes.md](changes.md#v120).
 
 [![CI](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml)
 [![v1 documentation](https://img.shields.io/badge/docs-v1-blue.svg)](https://akio-tomiya.github.io/Gaugefields.jl/v1/)
@@ -51,7 +51,7 @@ This package has following functionarities
     - quenched HMC with MPI being subject to 't Hooft twisted b.c.
 
 - Portable GPU and multi-GPU computation through
-  [LatticeMatrices.jl](https://github.com/cometscome/LatticeMatrices.jl) v1.2.11
+  [LatticeMatrices.jl](https://github.com/cometscome/LatticeMatrices.jl) v1.3.0
   and [JACC.jl](https://github.com/JuliaORNL/JACC.jl). See the
   [GPU and multi-GPU tutorial](docs/src/tutorial4d.md#multiple-gpus-with-mpi).
     - NVIDIA GPUs through CUDA.jl
@@ -126,6 +126,27 @@ println("Polyakov loop = ", measure_polyakov_loop(U))
 Use `backend=LegacyBackend()` to request the serial compatibility backend.
 The existing `Initialize_Gaugefields` API and its legacy default remain
 unchanged.
+
+### Gauge-link storage
+
+With LatticeMatrices 1.3 or later, pass a layout to `gauge_configuration`
+or `load_configuration`. The historical `Initialize_Gaugefields` and
+`Initialize_4DGaugefields` calls accept it with `isMPILattice=true`.
+
+```julia
+import LatticeMatrices as LM
+layout = LM.EvenOddLayout(LM.SplitComplexLayout{32}())
+V = gauge_configuration((16, 16, 16, 32); layout)
+copy_configuration!(V, U)
+@assert LM.lattice_layout(V[1].U) == layout
+```
+
+For this example the local volume on each rank must be divisible by 64.
+Omit `layout` to keep native storage. Explicit `LM.StandardLayout()` has
+the same memory order and a distinct Julia type. Copies and temporary links
+created with `similar` preserve the selected layout. Conjugate momenta use
+native real storage. Portable files store logical values, so the destination
+can choose its own layout.
 
 ## Two ways to construct HMC
 

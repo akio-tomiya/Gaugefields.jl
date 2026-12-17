@@ -23,6 +23,7 @@ import ..LatticeMatricesCompat:
     mark_lattice_dirty!,
     release_lattice!
 using Random
+import LatticeMatrices: LatticeMatrix_standard, LatticeMatrix_general, lattice_layout, layout_storage
 import LatticeMatrices: SiteRNGAlgorithm, PCG32, Xoshiro256PlusPlus, Philox4x32
 import ..Verboseprint_mpi:
     Verbose_print, println_verbose_level1, println_verbose_level2, println_verbose_level3
@@ -151,6 +152,10 @@ const _REPRODUCIBLE_MPILATTICE_SEED = UInt64(0x12345678abcdef01)
 const _HOT_START_STREAM_TAG = UInt32(0x00484f54)
 const _GAUSSIAN_MOMENTUM_STREAM_TAG = UInt32(0x47415553)
 const _SUPPORTED_MPILATTICE_ELEMENTTYPES = (Float32, Float64, ComplexF32, ComplexF64)
+
+# Explicit StandardLayout() uses a different field type from native storage.
+_link_layout(::LatticeMatrix_standard) = nothing
+_link_layout(x::LatticeMatrix_general) = lattice_layout(x)
 
 function _resolve_mpialattice_elementtype(elementtype, singleprecision::Bool)
     T = isnothing(elementtype) ?
@@ -310,6 +315,7 @@ function Initialize_4DGaugefields(
     boundarycondition=ones(4),
     seed=nothing,
     rng_algorithm::SiteRNGAlgorithm=Philox4x32(),
+    layout=nothing,
     elementtype=nothing,
 )
 
@@ -333,6 +339,7 @@ function Initialize_4DGaugefields(
         boundarycondition,
         seed,
         rng_algorithm,
+        layout,
         elementtype,
     )
     return U
@@ -477,12 +484,15 @@ function Initialize_Gaugefields(
     boundarycondition=ones(4),
     seed=nothing,
     rng_algorithm::SiteRNGAlgorithm=Philox4x32(),
+    layout=nothing,
     elementtype=nothing,
     comm=nothing,
 )
 
 
     Dim = length(NN)
+    isnothing(layout) || (isMPILattice && accelerator != "Bridge++") || throw(
+        ArgumentError("layout requires the LatticeMatrices backend"))
     if accelerator == "Bridge++"
         length(boundarycondition) == 4 && all(isone, boundarycondition) || throw(ArgumentError(
             "Bridge++ stores bare links. Set fermion boundary signs on the operator."))
@@ -504,6 +514,7 @@ function Initialize_Gaugefields(
             singleprecision,
             isMPILattice,
             boundarycondition,
+            layout,
             elementtype,
             comm,
         )
@@ -525,6 +536,7 @@ function Initialize_Gaugefields(
             boundarycondition,
             seed,
             rng_algorithm,
+            layout,
             elementtype,
             comm,
             direction=1,
@@ -552,6 +564,7 @@ function Initialize_Gaugefields(
                 singleprecision,
                 isMPILattice,
                 boundarycondition,
+                layout,
                 elementtype,
                 comm,
             )
@@ -573,6 +586,7 @@ function Initialize_Gaugefields(
                 boundarycondition,
                 seed,
                 rng_algorithm,
+                layout,
                 elementtype,
                 comm,
                 direction=μ,
@@ -601,12 +615,16 @@ function RandomGauges(
     boundarycondition=ones(4),
     seed=nothing,
     rng_algorithm::SiteRNGAlgorithm=Philox4x32(),
+    layout=nothing,
     elementtype=nothing,
     comm=nothing,
     direction::Integer=0,
 )
     accelerator_g = accelerator
     dim = length(NN)
+    isnothing(layout) || isMPILattice || throw(ArgumentError(
+        "layout requires isMPILattice=true",
+    ))
     elementtype !== nothing && !isMPILattice && throw(ArgumentError(
         "elementtype is currently supported only when isMPILattice=true",
     ))
@@ -626,6 +644,7 @@ function RandomGauges(
                 randomnumber,
                 seed,
                 rng_algorithm,
+                layout,
                 elementtype,
                 comm,
                 direction,
@@ -645,6 +664,7 @@ function RandomGauges(
                 randomnumber,
                 seed,
                 rng_algorithm,
+                layout,
                 elementtype,
                 comm,
                 direction,
@@ -662,6 +682,7 @@ function RandomGauges(
                 randomnumber,
                 seed,
                 rng_algorithm,
+                layout,
                 elementtype,
                 comm,
                 direction,
@@ -805,12 +826,16 @@ function IdentityGauges(
     singleprecision=false,
     isMPILattice=false,
     boundarycondition=ones(4),
+    layout=nothing,
     elementtype=nothing,
     comm=nothing,
 )
     accelerator_g = accelerator
     dim = length(NN)
 
+    isnothing(layout) || isMPILattice || throw(ArgumentError(
+        "layout requires isMPILattice=true",
+    ))
     elementtype !== nothing && !isMPILattice && throw(ArgumentError(
         "elementtype is currently supported only when isMPILattice=true",
     ))
@@ -830,6 +855,7 @@ function IdentityGauges(
                 singleprecision,
                 boundarycondition,
                 PEs,
+                layout,
                 elementtype,
                 comm,
                 #mpiinit
@@ -845,6 +871,7 @@ function IdentityGauges(
                 singleprecision,
                 boundarycondition=boundarycondition[1:3],
                 PEs,
+                layout,
                 elementtype,
                 comm,
             )
@@ -858,6 +885,7 @@ function IdentityGauges(
                 singleprecision,
                 boundarycondition=boundarycondition[1:2],
                 PEs,
+                layout,
                 elementtype,
                 comm,
                 #mpiinit

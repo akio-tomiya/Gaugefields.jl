@@ -638,3 +638,20 @@ end
         @test stored["NT"] == 4
     end
 end
+
+@testset "Gauge-link storage" begin
+    dims = (4, 4, 4, 4)
+    @test gauge_configuration(dims)[1].U isa LatticeMatrices.LatticeMatrix_standard
+    layout = LatticeMatrices.EvenOddLayout(LatticeMatrices.SplitComplexLayout{32}())
+    packed = gauge_configuration(dims; layout)
+    @test all(u -> LatticeMatrices.lattice_layout(u.U) == layout, packed)
+    @test typeof(similar(packed)) == typeof(packed)
+    explicit = Initialize_4DGaugefields(3, 1, dims...; isMPILattice=true,
+        layout=LatticeMatrices.StandardLayout(), verbose_level=0)
+    @test explicit[1].U isa LatticeMatrices.LatticeMatrix_general
+    @test typeof(similar(explicit)) == typeof(explicit)
+    @test_throws ArgumentError gauge_configuration(dims; layout, backend=LegacyBackend())
+    @test_throws ArgumentError gauge_configuration(dims; layout, backend=BridgeBackend())
+    @test_throws ArgumentError gauge_configuration(dims; layout=LatticeMatrices.BlockedLayout{3}())
+    @test_throws ArgumentError Initialize_Gaugefields(3, 1, dims...; layout)
+end

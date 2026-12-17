@@ -1,5 +1,11 @@
 # Changes
 
+## v1.2.0
+
+- Support optional LatticeMatrices 1.3 gauge-link layouts in 2D, 3D and 4D.
+  Select a layout at initialization or when loading a portable configuration.
+  Requires LatticeMatrices 1.3.0 or later. Omit `layout` to preserve the original field type.
+
 ## v1.1.18
 
 - **Breaking change for native Bridge++ users.** Rebuild the optional
