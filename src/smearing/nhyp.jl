@@ -213,8 +213,25 @@ Reusable LatticeMatrices workspace for native nHYP, stout/EXP, HEX, APE, and
 HYP smearing. One cache must not be used concurrently by multiple tasks.
 `NHYPSmearingCache` remains as a compatibility name for the same type.
 """
-struct NHYPSmearingCache{C}
+struct NHYPSmearingCache{C,S}
     lattice_cache::C
+    staging::S
+end
+
+NHYPSmearingCache(cache) = NHYPSmearingCache(cache, nothing)
+
+# LM 1.3.0 constructs smearing scratch arrays from the native storage type.
+# Stage packed inputs once per forward pass, retaining the original links and
+# epochs so a pullback cannot accidentally use a stale forward pass.
+mutable struct _SmearingInputs{T,S}
+    native::Vector{T}
+    source::Vector{S}
+    epochs::NTuple{4,UInt64}
+end
+
+function _check_smearing_aliases(output, input)
+    any(a === b for a in output for b in input) &&
+        throw(ArgumentError("smearing output and input links must not alias"))
 end
 
 const LinkSmearingCache = NHYPSmearingCache
@@ -252,12 +269,13 @@ function NHYPSmearingCache(
     smearing::NativeLinkSmearing=NHYPSmearing(),
 )
     links = _nhyp_lattice_links(U, "U")
-    return NHYPSmearingCache(
-        LatticeMatrices.smearing_cache(
-            links,
-            _lm_smearing_specification(smearing),
-        ),
-    )
+    spec = _lm_smearing_specification(smearing)
+    if first(links).A !== LatticeMatrices.layout_storage(first(links))
+        native = [similar(link.storage) for link in links]
+        staging = _SmearingInputs(native, links, ntuple(_ -> UInt64(0), 4))
+        return NHYPSmearingCache(LatticeMatrices.smearing_cache(native, spec), staging)
+    end
+    return NHYPSmearingCache(LatticeMatrices.smearing_cache(links, spec))
 end
 
 function NHYPSmearingCache(
@@ -371,6 +389,16 @@ function link_smear!(
 )
     output_links = _nhyp_lattice_links(smeared, "smeared")
     input_links = _nhyp_lattice_links(U, "U")
+    staging = cache.staging
+    if staging !== nothing
+        _check_smearing_aliases(output_links, input_links)
+        for mu in 1:4
+            LatticeMatrices.reorder!(staging.native[mu], input_links[mu])
+        end
+        staging.source = input_links
+        staging.epochs = ntuple(mu -> input_links[mu].halo_epoch.core, 4)
+        input_links = staging.native
+    end
     LatticeMatrices.smear_links!(
         output_links,
         input_links,
@@ -450,6 +478,17 @@ function link_smear_pullback!(
     dthin_links = _nhyp_lattice_links(dU, "dU")
     dsmeared_links = _nhyp_lattice_links(dsmeared, "dsmeared")
     thin_links = _nhyp_lattice_links(U, "U")
+    staging = cache.staging
+    if staging !== nothing
+        _check_smearing_aliases(dthin_links, thin_links)
+        _check_smearing_aliases(dsmeared_links, thin_links)
+        for mu in 1:4
+            thin_links[mu] === staging.source[mu] &&
+                thin_links[mu].halo_epoch.core == staging.epochs[mu] ||
+                throw(ArgumentError("thin links changed after the smearing forward pass"))
+        end
+        thin_links = staging.native
+    end
     LatticeMatrices.smear_links_pullback!(
         dthin_links,
         dsmeared_links,

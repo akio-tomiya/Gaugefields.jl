@@ -168,6 +168,10 @@ to request the serial compatibility implementation explicitly. Select
 
 # Keywords
 
+- `layout=nothing` preserves native gauge-link storage. With LatticeMatrices
+  1.3 or later, pass a layout such as `LatticeMatrices.SiteFirstLayout()`.
+  This option applies to the LatticeMatrices backend only. Momenta retain
+  their native real-valued storage.
 - `colors=3`: number of colors.
 - `halo=1`: halo width. BridgeBackend defaults to and requires zero.
 - `start=:cold`: either `:cold` or `:hot`.
@@ -183,6 +187,7 @@ to request the serial compatibility implementation explicitly. Select
 function gauge_configuration(
     lattice::NTuple{Dim,T};
     backend::AbstractGaugeBackend=LatticeMatricesBackend(),
+    layout=nothing,
     colors::Integer=3,
     halo::Integer=backend isa BridgeBackend ? 0 : 1,
     start::Symbol=:cold,
@@ -194,6 +199,9 @@ function gauge_configuration(
     rng::SiteRNGAlgorithm=Philox4x32(),
     verbose::Integer=0,
 ) where {Dim,T<:Integer}
+    isnothing(layout) || backend isa LatticeMatricesBackend || throw(ArgumentError(
+        "layout requires LatticeMatricesBackend()",
+    ))
     dimensions = _validate_lattice_size(lattice, Dim)
     colors > 0 || throw(ArgumentError("colors must be positive; got $colors"))
     start in (:cold, :hot) || throw(ArgumentError(
@@ -226,6 +234,7 @@ function gauge_configuration(
             verbose_level=Int(verbose),
             randomnumber=seed === nothing ? "Random" : "Reproducible",
             isMPILattice=true,
+            layout,
             boundarycondition=boundary_phases,
             seed,
             rng_algorithm=rng,
@@ -792,6 +801,7 @@ function load_configuration(
     filename;
     format::Symbol=:jld2,
     backend::AbstractGaugeBackend=LatticeMatricesBackend(),
+    layout=nothing,
     process_grid=nothing,
     comm=nothing,
     halo=nothing,
@@ -833,6 +843,9 @@ function load_configuration(
                 "one rank; rewrite the file with save_configuration",
             ),
         )
+        isnothing(layout) || throw(ArgumentError(
+            "legacy object-serialized files cannot select a storage layout",
+        ))
         return loadU(filename)
     end
     target_halo = isnothing(halo) ? metadata.halo : Int(halo)
@@ -841,6 +854,7 @@ function load_configuration(
     U = gauge_configuration(
         metadata.lattice;
         backend,
+        layout,
         colors=metadata.colors,
         halo=target_halo,
         start=:cold,

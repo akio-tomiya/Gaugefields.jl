@@ -1,6 +1,6 @@
 # Gaugefields
 
-Version 1.1.18 adds Julia build helpers for the [Bridge++ gauge wrapper](optional/bridgepp-c/bridge.md) and moves it to ABI 2. See [changes.md](changes.md#v1118).
+Version 1.2.0 adds configurable gauge-link layouts, speeds up 4D Wilson path sums and requires LatticeMatrices 1.3.0 or later. See [changes.md](changes.md#v120).
 
 [![CI](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/akio-tomiya/Gaugefields.jl/actions/workflows/CI.yml)
 [![v1 documentation](https://img.shields.io/badge/docs-v1-blue.svg)](https://akio-tomiya.github.io/Gaugefields.jl/v1/)

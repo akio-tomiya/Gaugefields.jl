@@ -47,6 +47,7 @@ struct Gaugefields_4D_MPILattice{NC,NX,NY,NZ,NT,T,AT,NDW,DI,TU<:LatticeMatrix{4,
 
     function Gaugefields_4D_MPILattice(NC, NX, NY, NZ, NT;
         NDW=1, singleprecision=false,
+        layout=nothing,
         elementtype=nothing,
         boundarycondition=ones(4),
         PEs=nothing,
@@ -87,7 +88,7 @@ struct Gaugefields_4D_MPILattice{NC,NX,NY,NZ,NT,T,AT,NDW,DI,TU<:LatticeMatrix{4,
 
 
         U = LatticeMatrix(NC, NC, dim, gsize, PEs_in;
-            nw, elementtype, phases, comm0)
+            nw, elementtype, phases, comm0, layout)
         T = elementtype
         AT = typeof(U.A)
 
@@ -342,52 +343,87 @@ function evaluate_gaugelinks!(
     U::Vector{T},
     temps::Vector{T},
 ) where {T<:Gaugefields_4D_MPILattice,Dim}
-    glinks = w
-    numlinks = length(glinks)
-
-    if numlinks == 0
+    if length(w) == 0
         unit_U!(uout)
-        return
+    else
+        product = _gaugelink_product!(w, U, temps)
+        substitute_U!(uout, product)
     end
+    return nothing
+end
 
-    Acc = temps[1]
-    Tmp = temps[2]
-
-    link1 = glinks[1]
-    isU1dag = isdag(link1)
-    U_initial = shift_U(U[get_direction(link1)], get_position(link1))
-
-    if numlinks == 1
-        if isU1dag
-            substitute_U!(Acc, U_initial')
-        else
-            substitute_U!(Acc, U_initial)
+# The caller must consume the product before either scratch field is reused.
+# A nonempty path ends in temps[1] or temps[2] depending on its length.
+function _gaugelink_product!(w, U, temps)
+    acc, tmp = temps[1], temps[2]
+    first_link = w[1]
+    first_shift = shift_U(U[get_direction(first_link)], get_position(first_link))
+    try
+        if length(w) == 1
+            substitute_U!(acc, isdag(first_link) ? first_shift' : first_shift)
+            return acc
         end
-        _release_shifted_U!(U_initial)
-        substitute_U!(uout, Acc)
-        return
+        second = w[2]
+        second_shift = shift_U(U[get_direction(second)], get_position(second))
+        try
+            multiply_12!(acc, first_shift, second_shift, 2, isdag(second), isdag(first_link))
+        finally
+            _release_shifted_U!(second_shift)
+        end
+    finally
+        _release_shifted_U!(first_shift)
     end
 
-    # Leave the shifted field with LatticeMatrices instead of copying it to Acc.
-    link2 = glinks[2]
-    Ushift_2 = shift_U(U[get_direction(link2)], get_position(link2))
-    multiply_12!(Acc, U_initial, Ushift_2, 2, isdag(link2), isU1dag)
-    _release_shifted_U!(Ushift_2)
-    _release_shifted_U!(U_initial)
-    Uaccumulated = Acc
-
-    for k = 3:numlinks
-        linkk = glinks[k]
-        Ushift_k = shift_U(U[get_direction(linkk)], get_position(linkk))
-        multiply_12!(Tmp, Uaccumulated, Ushift_k, k, isdag(linkk), false)
-        _release_shifted_U!(Ushift_k)
-
-        Acc, Tmp = Tmp, Acc
-        Uaccumulated = Acc
+    for k in 3:length(w)
+        link = w[k]
+        shifted = shift_U(U[get_direction(link)], get_position(link))
+        try
+            multiply_12!(tmp, acc, shifted, k, isdag(link), false)
+        finally
+            _release_shifted_U!(shifted)
+        end
+        acc, tmp = tmp, acc
     end
+    return acc
+end
 
-    substitute_U!(uout, Acc)
-    return
+function evaluate_gaugelinks!(
+    xout::T,
+    paths::Vector{Wilsonline{4}},
+    U::Vector{T},
+    temps::Vector{T},
+) where {T<:Gaugefields_4D_MPILattice}
+    temp4 = temps[4]
+    # Preserve the original copy order when a caller reuses any of these fields.
+    direct = any(_direct_path_length, paths) && _independent_path_buffers(xout, U, temps)
+    clear_U!(xout)
+    for path in paths
+        if direct && _direct_path_length(path)
+            # add_U! reads only the local core. No copy or halo refresh is needed.
+            add_U!(xout, _gaugelink_product!(path, U, temps))
+        else
+            evaluate_gaugelinks!(temp4, path, U, temps)
+            add_U!(xout, temp4)
+        end
+    end
+    return nothing
+end
+
+_direct_path_length(path) = length(path) in (3, 4)
+
+function _independent_path_buffers(xout, U, temps)
+    buffers = (xout, temps[1], temps[2], temps[4])
+    for i in eachindex(buffers)
+        storage = layout_storage(buffers[i].U)
+        for j in 1:i-1
+            Base.mightalias(storage, layout_storage(buffers[j].U)) && return false
+        end
+        for j in eachindex(U)
+            isassigned(U, j) || continue
+            Base.mightalias(storage, layout_storage(U[j].U)) && return false
+        end
+    end
+    return true
 end
 
 function evaluate_gaugelinks_evenodd!(
@@ -454,6 +490,7 @@ function identityGaugefields_4D_MPILattice(NC, NX, NY, NZ, NT;
     NDW=1,
     verbose_level=2,
     singleprecision=false,
+    layout=nothing,
     elementtype=nothing,
     boundarycondition=ones(4),
     PEs=nothing,
@@ -465,6 +502,7 @@ function identityGaugefields_4D_MPILattice(NC, NX, NY, NZ, NT;
     U = Gaugefields_4D_MPILattice(NC, NX, NY, NZ, NT;
         NDW,
         singleprecision,
+        layout,
         elementtype,
         boundarycondition,
         PEs,
@@ -481,6 +519,7 @@ function randomGaugefields_4D_MPILattice(NC, NX, NY, NZ, NT;
     NDW=1,
     verbose_level=2,
     singleprecision=false,
+    layout=nothing,
     elementtype=nothing,
     boundarycondition=ones(4),
     PEs=nothing,
@@ -496,6 +535,7 @@ function randomGaugefields_4D_MPILattice(NC, NX, NY, NZ, NT;
     U = Gaugefields_4D_MPILattice(NC, NX, NY, NZ, NT;
         NDW,
         singleprecision,
+        layout,
         elementtype,
         boundarycondition,
         PEs,
@@ -674,6 +714,7 @@ function Base.similar(U::Gaugefields_4D_MPILattice{NC,NX,NY,NZ,NT,T,AT}) where {
         NC, NX, NY, NZ, NT;
         NDW,
         U.singleprecision,
+        layout=_link_layout(U.U),
         elementtype=T,
         boundarycondition,
         PEs,

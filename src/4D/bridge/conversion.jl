@@ -151,7 +151,7 @@ function _bridge_lattice!(bridge, link, pack)
             dst, src = pack ? (host, core) : (core, host)
             permutedims!(dst, src, _bridge_permutation)
         else
-            device = similar(lattice.A, ComplexF64, length(host))
+            device = similar(layout_storage(lattice), ComplexF64, length(host))
             # Transfer directly to/from a dense Array even for a direction view.
             buffer = reorder ? host : parent(bridge.U)
             offset = reorder ? 1 : 1 + (bridge.μ - 1) * length(host)

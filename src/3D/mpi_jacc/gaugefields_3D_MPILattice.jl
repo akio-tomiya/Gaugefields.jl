@@ -43,6 +43,7 @@ struct Gaugefields_3D_MPILattice{NC,NX,NY,NT,T,AT,NDW,TU<:LatticeMatrix{3,T,AT,N
 
     function Gaugefields_3D_MPILattice(NC, NX, NY, NT;
         NDW=1, singleprecision=false,
+        layout=nothing,
         elementtype=nothing,
         boundarycondition=ones(3),
         PEs=nothing,
@@ -81,7 +82,7 @@ struct Gaugefields_3D_MPILattice{NC,NX,NY,NT,T,AT,NDW,TU<:LatticeMatrix{3,T,AT,N
 
 
         U = LatticeMatrix(NC, NC, dim, gsize, PEs_in;
-            nw, elementtype, phases, comm0)
+            nw, elementtype, phases, comm0, layout)
         T = elementtype
         AT = typeof(U.A)
         TU = typeof(U)
@@ -282,6 +283,7 @@ function identityGaugefields_3D_MPILattice(NC, NX, NY, NT;
     NDW=1,
     verbose_level=2,
     singleprecision=false,
+    layout=nothing,
     elementtype=nothing,
     boundarycondition=ones(4),
     PEs=nothing,
@@ -293,6 +295,7 @@ function identityGaugefields_3D_MPILattice(NC, NX, NY, NT;
     U = Gaugefields_3D_MPILattice(NC, NX, NY, NT;
         NDW,
         singleprecision,
+        layout,
         elementtype,
         boundarycondition,
         PEs,
@@ -309,6 +312,7 @@ function randomGaugefields_3D_MPILattice(NC, NX, NY, NT;
     NDW=1,
     verbose_level=2,
     singleprecision=false,
+    layout=nothing,
     elementtype=nothing,
     boundarycondition=ones(4),
     PEs=nothing,
@@ -324,6 +328,7 @@ function randomGaugefields_3D_MPILattice(NC, NX, NY, NT;
     U = Gaugefields_3D_MPILattice(NC, NX, NY, NT;
         NDW,
         singleprecision,
+        layout,
         elementtype,
         boundarycondition,
         PEs,
@@ -477,6 +482,7 @@ function Base.similar(U::Gaugefields_3D_MPILattice{NC,NX,NY,NT,T,AT}) where {NC,
         NC, NX, NY, NT;
         NDW,
         U.singleprecision,
+        layout=_link_layout(U.U),
         elementtype=T,
         boundarycondition,
         PEs,
