@@ -2,9 +2,58 @@
 
 ## v1.2.0
 
-- Support optional LatticeMatrices 1.3 gauge-link layouts in 2D, 3D and 4D.
-  Select a layout at initialization or when loading a portable configuration.
-  Requires LatticeMatrices 1.3.0 or later. Omit `layout` to preserve the original field type.
+- Require LatticeMatrices.jl 1.3.0 or later in the 1.x series.
+- Choose the physical layout of gauge links in 2D, 3D and 4D with
+  `layout` on the default `LatticeMatricesBackend()`. Omitting the keyword
+  preserves the original field type and memory order.
+- Select a layout when creating a configuration with `gauge_configuration`
+  or reading a portable JLD2, NERSC or MILC file with `load_configuration`.
+  The historical `Initialize_Gaugefields` and `Initialize_4DGaugefields`
+  constructors accept `layout` with `isMPILattice=true`.
+
+### Choosing a gauge-link layout
+
+Pass a layout directly to the constructor. To change the storage of an
+existing configuration, allocate a destination with the same geometry and
+halo width, then call `copy_configuration!`. This example groups sites by
+parity and stores real and imaginary parts separately in blocks of 32 sites.
+
+```julia
+import JACC
+JACC.@init_backend
+using Gaugefields
+import LatticeMatrices as LM
+
+dims = (4, 4, 4, 8)
+U = gauge_configuration(dims; start=:hot, seed=17)
+layout = LM.EvenOddLayout(LM.SplitComplexLayout{32}())
+V = gauge_configuration(dims; layout)
+copy_configuration!(V, U)
+@assert LM.lattice_layout(V[1].U) == layout
+@assert measure_plaquette(V) ≈ measure_plaquette(U)
+```
+
+| Layout | Storage order |
+| --- | --- |
+| `LM.StandardLayout()` | Native memory order with a distinct Julia field type |
+| `LM.SiteFirstLayout()` | Consecutive sites for each matrix component |
+| `LM.BlockedLayout{B}()` | Blocks of `B` sites for each matrix component |
+| `LM.SplitComplexLayout{B}()` | Separate real and imaginary parts within each block of `B` sites |
+
+Wrap any of these layouts in `LM.EvenOddLayout(...)` to store even sites
+before odd sites. At least one local checkerboard dimension must be even.
+A positive block width `B` must divide the local volume on every rank, or
+half the local volume for even-odd storage. The example therefore requires
+a local volume divisible by 64. Split-complex layouts require complex elements.
+
+`similar` and `copy_configuration` preserve the selected layout.
+`load_configuration!` uses the destination's layout. Conjugate momenta
+retain native real storage. For packed links, native smearing reuses four
+additional input fields in its cache and writes the result in the selected
+layout.
+
+See the [layout guide](docs/src/highlevelapi.md#latticematrices-gauge-link-storage)
+and [optional layout tests](test/README.md#optional-link-layout-tests).
 
 ## v1.1.18
 
