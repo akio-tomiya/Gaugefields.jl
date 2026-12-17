@@ -11,6 +11,14 @@
   The historical `Initialize_Gaugefields` and `Initialize_4DGaugefields`
   constructors accept `layout` with `isMPILattice=true`.
 
+### Faster Wilson path sums in 4D
+
+The LatticeMatrices backend now adds three-link staples and four-link
+plaquettes directly from the multiplication buffers. This avoids a field
+copy and a halo update per path when summing independent fields. Single-path
+evaluation still writes the result and updates its halo. Other path lengths
+and calls with overlapping buffers retain the original copy order.
+
 ### Choosing a gauge-link layout
 
 Pass a layout directly to the constructor. To change the storage of an

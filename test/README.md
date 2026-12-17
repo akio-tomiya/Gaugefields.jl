@@ -46,3 +46,15 @@ The comparisons cover all eight built-in combinations in two to four
 dimensions, copies and shifts, Bridge++ conversion, portable I/O,
 stout smearing, forces and two molecular dynamics steps. The MPI test
 also checks a nonperiodic boundary phase across rank boundaries.
+
+## Optional Wilson path sums
+
+Use the same threads and CUDA environments as above. The following tests
+compare four-dimensional path sums with repeated single-path evaluations.
+They cover plaquettes, staples, mixed lengths, aliased output, shifted
+reads, forces and scratch release on standard and even-odd layouts.
+
+```sh
+julia --project=. test/wilson_path_sums.jl
+mpiexec -np 2 julia --project=. -e 'using MPI; MPI.Init(); include("test/wilson_path_sums.jl")'
+```
